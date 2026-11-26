@@ -43,9 +43,9 @@ function photoInto(host,p){
   if(old || !host.textContent.trim()){host.replaceChildren();var span=h('span',host.classList.contains('gmv-fighter-face')?'gmv-fighter-initials':'gmv-initials');text(span,initials(p.name));host.appendChild(span)}
  }
 }
-function calculate(source){
+function calculate(source,month){
  if(!source || !Array.isArray(source.consultants))return {people:[],trio:[],sales:[],total:0,target:15000000,month:currentMonth()};
- var m=currentMonth(),by=Object.create(null),qty=Object.create(null),members=source.consultants;
+ var m=month||currentMonth(),by=Object.create(null),qty=Object.create(null),members=source.consultants;
  members.forEach(function(c){
   var baseline=c.monthOpenings&&c.monthOpenings[m],v=baseline?Number(baseline.total)||0:(m==='2026-10'?Number(c.opening)||0:0);
   by[c.id]=Math.max(0,v);qty[c.id]=baseline?(Number(baseline.larQty||0)+Number(baseline.motorsQty||0)+Number(baseline.unclassifiedQty||0)):0;
@@ -300,6 +300,33 @@ function renderNotifications(){
  if(!notices.length){var empty=h('div','gmv-notification-item');text(empty,'Nenhuma venda registrada nesta semana.');box.appendChild(empty)}
  notices.forEach(function(n){var item=h('div','gmv-notification-item'),top=h('strong'),sub=h('small');text(top,n.title);text(sub,n.date.split('-').reverse().join('/')+' • '+n.label);item.append(top,sub);box.appendChild(item)});
 }
+const celebrated=new Set();
+function saleCard(source,sale,download){
+ const month=dateKey(sale.date), person=source.consultants.find(c=>c.id===sale.consultantId);
+ if(!person)return;
+ const earlier=source.sales.filter(s=>s.date<sale.date).concat(source.sales.filter(s=>s.date===sale.date).slice(0,source.sales.filter(s=>s.date===sale.date).findIndex(s=>s.id===sale.id)));
+ const ranks=sales=>calculate({...source,sales},month).people;
+ const before=ranks(earlier),after=ranks([...earlier,sale]),position=after.findIndex(p=>p.id===person.id)+1;
+ const prior=before.findIndex(p=>p.id===person.id);
+ const passed=position?before.slice(0,prior<0?before.length:prior).filter(p=>after.findIndex(a=>a.id===p.id)>=position).map(p=>p.name):[];
+ celebrationQueue.push({sale,person:after[position-1]||person,position,passed,download});
+ showNextCelebration();
+}
+async function downloadCelebration(el,n){
+ try{
+  const img=el.querySelector('img');if(img)await img.decode().catch(()=>{});
+  const canvas=await html2canvas(el,{scale:2,useCORS:true,backgroundColor:null,
+   onclone(doc){const card=doc.getElementById('gmv-event');card.querySelectorAll('button').forEach(b=>b.remove());for(const [key,value] of Object.entries({position:'relative',transform:'none',top:'0',left:'0',animation:'none',opacity:'1','max-height':'none'}))card.style.setProperty(key,value,'important');}
+  });
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error();
+  const url=URL.createObjectURL(blob),link=h('a');link.href=url;link.download='Parabéns - '+n.person.name+' - '+n.sale.date+'.png';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+ }catch{alert('Não foi possível baixar a imagem. Abra o card e tente novamente.')}
+}
+document.addEventListener('click',event=>{
+ const button=event.target.closest('[data-history-card]');if(!button||!authenticated())return;
+ const source=localState(),sale=source?.sales.find(s=>s.id===button.dataset.historyCard);
+ if(sale)saleCard(source,sale,true);
+});
 function showNextCelebration(){
  if(celebrationActive||!celebrationQueue.length||!authenticated())return;
  if(window.gmRankingExportBusy){setTimeout(showNextCelebration,300);return;}
@@ -334,6 +361,9 @@ function showNextCelebration(){
  /* A celebração fica aberta até o usuário clicar no X. */
  closeCelebration=done;dismiss.onclick=done;backdrop.onclick=function(e){e.preventDefault();e.stopPropagation()};backdrop.setAttribute('aria-hidden','false');backdrop.style.pointerEvents='auto';
  clearTimeout(toastTimer);toastTimer=0;
+ const download=h('button','gm-card-download');download.type='button';download.textContent='Baixar card';
+ download.onclick=async()=>{download.disabled=true;try{await downloadCelebration(el,n)}finally{download.disabled=false}};
+ el.append(download);if(n.download)requestAnimationFrame(()=>download.click());
  try{chime()}catch(e){console.warn('Arena: som de celebração indisponível',e)}
 }
 function updateWith(newState,fromServer){
@@ -365,7 +395,7 @@ function updateWith(newState,fromServer){
       return wasAhead&&afterPos>=0&&afterOther>afterPos;
      }).map(function(item){return item.name});
     }
-    celebrationQueue.push({sale:s,person:p,position:position,passed:passed});
+    if(!celebrated.has(s.id)){celebrated.add(s.id);celebrationQueue.push({sale:s,person:p,position:position,passed:passed});}
    });
   }else unread=notices.length;
   knownSales=new Set(sales.map(function(s){return String(s.id)}));
@@ -429,7 +459,9 @@ function boot(){
    saleChannel.onmessage=function(){if(authenticated()){lastSync=0;sync()}};
   }
  }catch(e){}
- window.addEventListener('gm:local-sale-saved',function(){
+ window.addEventListener('gm:local-sale-saved',function(event){
+  const source=localState(),sale=source?.sales.find(s=>s.id===event.detail?.saleId);
+  if(sale&&!celebrated.has(sale.id)){celebrated.add(sale.id);saleCard(source,sale,false)}
   if(authenticated()){lastSync=0;sync()}
   try{if(saleChannel)saleChannel.postMessage({type:'sale-saved'})}catch(e){}
  });

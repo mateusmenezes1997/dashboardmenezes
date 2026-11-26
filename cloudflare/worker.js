@@ -232,6 +232,41 @@ async function routeSession(req,env) {
   if(!(await auth(data?.role,data?.password,env))) return json(401,{error:'Perfil ou senha incorretos'});
   return json(200,{role:data.role},{'set-cookie':await makeCookie(data.role,env)});
 }
+async function routeWeeklyOps(req,env){
+  const user=await session(req,env);
+  if(!user)return json(401,{error:'Faça login para continuar'});
+  if(!['gestor','trainee'].includes(user.role))return json(403,{error:'Acesso exclusivo das lideranças'});
+  const params=new URL(req.url).searchParams,team=params.get('team'),week=params.get('week');
+  const start=new Date(week+'T12:00:00Z');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(week)||!Number.isFinite(+start)||start.toISOString().slice(0,10)!==week||start.getUTCDay()!==1||!team||team.length>120)return json(400,{error:'Semana ou equipe inválida'});
+  const key='weekly-ops:'+week+':'+team;
+  const current=await readDoc(env,key)||{revision:0,deals:[],hiring:{interviews:0,starts:0,firstSales:0}};
+  if(req.method==='GET')return json(200,current);
+  if(req.method!=='POST')return json(405,{error:'Método não permitido'});
+  const change=await parse(req);
+  if(change?.revision!==current.revision)return json(409,{error:'Outra pessoa atualizou a equipe. Confira os dados e tente novamente.'});
+  let {deals,hiring}=current;
+  if(change.type==='hiring'){
+    hiring={};
+    for(const key of ['interviews','starts','firstSales']){
+      const count=change[key];
+      if(!Number.isInteger(count)||count<0||count>9999)return json(400,{error:'Informe contagens inteiras entre 0 e 9999'});
+      hiring[key]=count;
+    }
+  }else if(change.type==='finish'){
+    deals=deals.filter(d=>d.id!==change.id);
+  }else if(change.type==='deal'){
+    const {consultant,action,amount,when,id}=change;
+    const members=(await readDoc(env,'state'))?.state?.consultants||[];
+    let member=members.find(c=>c.id===consultant);const visited=new Set();
+    while(member&&member.id!==team&&!visited.has(member.id)){visited.add(member.id);member=members.find(c=>c.id===member.leaderId)}
+    const end=new Date(+start+6*86400000).toISOString().slice(0,10);
+    if(member?.id!==team||member.role!=='trainee'||typeof id!=='string'||!/^[a-zA-Z0-9-]{1,64}$/.test(id)||typeof action!=='string'||!action.trim()||action.length>180||!Number.isFinite(amount)||amount<=0||amount>99999999999||typeof when!=='string'||!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(when)||when.slice(0,10)<week||when.slice(0,10)>end)return json(400,{error:'Confira a equipe, o valor, a ação e a data da semana'});
+    deals=[...deals.filter(d=>d.id!==id),{id,consultant,action:action.trim(),amount,when}];
+  }else return json(400,{error:'Atualização inválida'});
+  const ok=await writeDoc(env,key,{deals,hiring},current.revision||null);
+  return ok?json(200,{revision:current.revision+1,deals,hiring}):json(409,{error:'A equipe foi atualizada. Confira os dados antes de salvar novamente.'});
+}
 async function routeState(req,env) {
   if(!configured(env)) return json(503,{error:'Servidor ainda não configurado'});
   const user=await session(req,env);
@@ -634,6 +669,7 @@ export default {
       const thaynaraTrainee=await ensureThaynaraTrainee(env);
       if(path==='/api/health'&&req.method==='GET') { const required=['SESSION_SECRET','PASSWORD_GESTOR','PASSWORD_TRAINEE','PASSWORD_CONSULTOR']; const missing=required.filter(key=>!env[key]); return json(200,{ok:true,configured:configured(env),databaseBound:!!env.DB,personalImport,personalRepair,personalRepairV3,thaynaraTrainee,...(missing.length?{missingConfig:missing}:{})}); }
       if(path==='/api/session') return await routeSession(req,env);
+      if(path==='/api/weekly-ops')return await routeWeeklyOps(req,env);
       if(path==='/api/state') return await routeState(req,env);
       if(path==='/api/me') return await routeMe(req,env);
       if(path==='/api/coaching') return await routeCoaching(req,env);

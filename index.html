@@ -1002,7 +1002,7 @@ body[data-role="viewer"] #leaders{display:none!important}
   <div class="kpis">
     <div class="card kpi red"><div class="label">Vendas no mês</div><div class="value" id="kpiSales">R$ 0</div><div class="hint">Saldo inicial + novos lançamentos</div><div class="line"></div></div>
     <div class="card kpi"><div class="label">Meta da gestão</div><div class="value" id="kpiTarget">R$ 0</div><div class="hint" id="kpiTargetHint">0% atingido</div><div class="line"></div></div>
-    <div class="card kpi"><div class="label">Falta para meta</div><div class="value" id="kpiGap">R$ 0</div><div class="hint">Diferença para o objetivo mensal</div><div class="line"></div></div>
+    <div class="card kpi"><div class="label">Falta para meta</div><div class="value" id="kpiGap">R$ 0</div><div class="hint"><span id="salesPace"></span></div><div class="line"></div></div>
     <div class="card kpi gold"><div class="label">Média por consultor</div><div class="value" id="kpiAverage">R$ 0</div><div class="hint" id="kpiActive">0 consultores com resultado</div><div class="line"></div></div>
   </div>
 
@@ -1094,7 +1094,17 @@ body[data-role="viewer"] #leaders{display:none!important}
     </div>
   </div>
 
-  <div id="leadersExportArea" class="leaders-export-area">
+  <section class="card section" id="weeklyOps">
+<h3>Acompanhamento semanal</h3>
+<div class="ops-fields"><label>Semana de <input type="date" id="opsWeek" required></label><label>Equipe <select id="opsTeam"></select></label></div>
+<p id="opsStatus" role="status"></p>
+<div id="opsContent" hidden>
+<h4>Propostas apresentadas</h4><div id="opsList"></div>
+<form id="opsDeal" class="ops-fields"><label>Consultor<select name="consultant" required></select></label><label>Valor (R$)<input name="amount" type="number" required min="0.01" max="99999999999" step=".01"></label><label>Próxima ação<input name="action" required maxlength="180"></label><label>Data e hora<input name="when" type="datetime-local" required></label><button class="btn primary">Salvar proposta</button></form>
+<h4>Contratação da equipe na semana</h4>
+<form id="opsHiring" class="ops-fields"><label>Entrevistas realizadas<input type="number" name="interviews" required min="0" max="9999"></label><label>Pessoas que iniciaram<input type="number" name="starts" required min="0" max="9999"></label><label>Pessoas com primeira venda<input type="number" name="firstSales" required min="0" max="9999"></label><button class="btn">Salvar contagem</button></form>
+</div></section>
+<div id="leadersExportArea" class="leaders-export-area">
     <div class="leaders-export-header">
       <div>
         <small>GESTÃO MENEZES</small>
@@ -1833,7 +1843,8 @@ body[data-role="viewer"] #leaders{display:none!important}
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
-<script src="/dashboard-core-20261111.js?v=sale-freeze-fix-20261116-2"></script>
+<link rel="stylesheet" href="/weekly-ops.css?v=1"><script src="/weekly-ops.js?v=1"></script>
+<script src="/dashboard-core-20261111.js?v=sales-ops-20261126"></script>
 
 <!-- deployment-refresh: leaders-photos-direct-v1 -->
 <script>
@@ -2203,7 +2214,7 @@ document.getElementById('rankingShareClose').onclick=()=>document.getElementById
 
 
 
-<script defer src="/performance-arena-v6.js?v=sale-freeze-fix-20261116-1"></script>
+<script defer src="/performance-arena-v6.js?v=sales-ops-20261126"></script>
 <script defer src="/arena-v7.js?v=1"></script>
 <script defer src="/arena-v8.js?v=5"></script>
 <script defer src="/menezes-refinement-20261111.js?v=4"></script>

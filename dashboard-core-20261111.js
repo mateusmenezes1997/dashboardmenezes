@@ -1043,6 +1043,7 @@ function render(){
  document.getElementById('kpiTarget').textContent=compact(target);
  document.getElementById('kpiTargetHint').textContent=`${pct.toFixed(1).replace('.',',')}% atingido`;
  document.getElementById('kpiGap').textContent=money(gap);
+ document.getElementById('salesPace').textContent=weeklyOps.pace(m,gap,state.sales);
  document.getElementById('kpiAverage').textContent=money(state.consultants.length?total/state.consultants.length:0);
  document.getElementById('kpiActive').textContent=`${active} consultor${active===1?'':'es'} com resultado`;
  document.getElementById('heroPct').textContent=`${pct.toFixed(1).replace('.',',')}%`;
@@ -1180,11 +1181,11 @@ function render(){
  if(target&&total/target<.5)alerts.push(['Meta abaixo de 50%',`Faltam ${money(gap)} para o objetivo`]);
  document.getElementById('alerts').innerHTML=alerts.slice(0,5).map(a=>`<div class="alert"><b>${esc(a[0])}</b><span>${esc(a[1])}</span></div>`).join('')||'<div class="empty">Nenhum alerta crítico.</div>';
 
- const recent=[...monthSales].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,5);
+ const recent=[...monthSales].sort((a,b)=>String(b.date).localeCompare(String(a.date)));
  document.getElementById('recent').innerHTML=recent.length?recent.map(s=>{
    const c=state.consultants.find(x=>x.id===s.consultantId);
    const prod=s.product==='lar'?'Lar':s.product==='motors'?'Motors':'Não definido';
-   return`<div class="recentitem"><div style="min-width:0"><b>${esc(c?.name||'Consultor')}</b><small>${esc(prod)} • ${esc(s.date)}</small></div><div class="recentitem-actions"><b>${money(s.amount)}</b><button class="sale-delete-btn" type="button" data-delete-sale="${esc(s.id)}" data-sale-name="${esc(c?.name||'Consultor')}" data-sale-amount="${Number(s.amount)||0}">Excluir</button></div></div>`
+   return`<div class="recentitem"><div style="min-width:0"><b>${esc(c?.name||'Consultor')}</b><small>${esc(prod)} • ${esc(s.date)}</small></div><div class="recentitem-actions"><b>${money(s.amount)}</b><button class="btn" type="button" data-history-card="${esc(s.id)}">Baixar card</button><button class="sale-delete-btn" type="button" data-delete-sale="${esc(s.id)}" data-sale-name="${esc(c?.name||'Consultor')}" data-sale-amount="${Number(s.amount)||0}">Excluir</button></div></div>`
  }).join(''):'<div class="empty">Nenhuma nova venda lançada nesta versão ainda.</div>';
 
  document.querySelectorAll('[data-delete-sale]').forEach(btn=>{
@@ -1633,7 +1634,7 @@ function renderTeam(){
  const editBtn=document.getElementById('consultantEditBtn'); if(editBtn)editBtn.onclick=()=>openEditSales(c.id);
 }
 function fillConsultants(){document.getElementById('saleConsultant').innerHTML=state.consultants.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}
-function switchView(id){if(((id==='sale')&&!canAddSale())||((id==='settings')&&!isManager())||((id==='leaders')&&!canViewLeaders())){alert('Você não tem acesso a esta área.');return}document.querySelectorAll('.view').forEach(v=>v.classList.add('hidden'));document.getElementById(id).classList.remove('hidden');document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===id));if(id==='booking')renderBookingManagers();if(id==='leaders')renderLeadersManagement()}
+function switchView(id){if(((id==='sale')&&!canAddSale())||((id==='settings')&&!isManager())||((id==='leaders')&&!canViewLeaders())){alert('Você não tem acesso a esta área.');return}document.querySelectorAll('.view').forEach(v=>v.classList.add('hidden'));document.getElementById(id).classList.remove('hidden');document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===id));if(id==='booking')renderBookingManagers();if(id==='leaders'){renderLeadersManagement();weeklyOps.open()}}
 document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>switchView(b.dataset.view));
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>switchView(b.dataset.go));
 const downloadLeadersBtn=document.getElementById('downloadLeadersRanking');if(downloadLeadersBtn)downloadLeadersBtn.onclick=exportLeadersRanking;
@@ -1673,6 +1674,7 @@ async function saveSaleEntry(shareRanking=false){
   pendingSaleEntry={fingerprint,sale:{id:'s'+crypto.randomUUID(),...fields}};
  }
  const sale=pendingSaleEntry.sale;
+ let confirmedSaleId=sale.id;
  saleSaveInFlight=true;
  const saveButtons=['saveSale','saveSaleShare'].map(id=>document.getElementById(id));
  saveButtons.forEach(btn=>{if(btn)btn.disabled=true;});
@@ -1680,6 +1682,7 @@ async function saveSaleEntry(shareRanking=false){
   await saveQueue;
   const result=await apiJSON('/api/state','POST',{action:'addSale',sale});
   state=result.state;serverRevision=result.revision;
+  confirmedSaleId=result.existingSaleId||sale.id;
   cacheStateLocally(state);
  }catch(error){alert('Não foi possível confirmar a venda: '+error.message+' Tente novamente sem alterar os campos para conferir o mesmo lançamento.');return}
  finally{saleSaveInFlight=false;saveButtons.forEach(btn=>{if(btn)btn.disabled=false;});}
@@ -1694,7 +1697,7 @@ async function saveSaleEntry(shareRanking=false){
  // Avisa a Arena imediatamente para ela sincronizar e mostrar o parabéns
  // antes de qualquer exportação automática do ranking.
  try{
-   window.dispatchEvent(new CustomEvent('gm:local-sale-saved',{detail:{saleId:sale.id}}));
+   window.dispatchEvent(new CustomEvent('gm:local-sale-saved',{detail:{saleId:confirmedSaleId}}));
  }catch(error){
    try{window.dispatchEvent(new Event('gm:local-sale-saved'))}catch(_){}
  }
