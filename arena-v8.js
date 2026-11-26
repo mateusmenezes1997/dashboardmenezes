@@ -374,7 +374,7 @@ var popupProcessed=false;
 function installPopupWatcher(){
  var popup=byId('gmv-event');if(!popup||popup.dataset.gmv8Watcher)return;popup.dataset.gmv8Watcher='true';
  function process(){
-  if(!popup.classList.contains('gmv-show')){popupProcessed=false;popup.classList.remove('gmv8-tier-sale','gmv8-tier-overtake','gmv8-tier-leader');return}
+  if(!popup.classList.contains('gmv-show')){if(!popupProcessed)return;popupProcessed=false;popup.classList.remove('gmv8-tier-sale','gmv8-tier-overtake','gmv8-tier-leader');return}
   if(popupProcessed)return;popupProcessed=true;
   var movement=popup.querySelector('.gmv-celebration-movement'),rank=popup.querySelector('.gmv-celebration-rank'),rankText=rank?rank.textContent:'';
   var crowned=Boolean(movement&&/1\s*[º°]\s*LUGAR/i.test(rankText));
