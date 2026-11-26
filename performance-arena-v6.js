@@ -312,12 +312,65 @@ function saleCard(source,sale,download){
  celebrationQueue.push({sale,person:after[position-1]||person,position,passed,download});
  showNextCelebration();
 }
+async function celebrationImage(el,n){
+ const canvas=document.createElement('canvas'), width=1080, margin=72, gold='#efc77f';
+ canvas.width=width;
+ const ctx=canvas.getContext('2d'), rows=[];
+ let y=318;
+ function block(value,size,weight,color,gap){
+  if(!value)return;
+  const font=weight+' '+size+'px Arial, sans-serif';
+  ctx.font=font;
+  const maxWidth=width-2*margin, leading=Math.ceil(size*1.25);
+  let line='';
+  function flush(){rows.push({line,y,font,color});y+=leading;line=''}
+  for(const word of value.trim().split(/\s+/)){
+   const next=line?line+' '+word:word;
+   if(ctx.measureText(next).width<=maxWidth){line=next;continue}
+   if(line)flush();
+   for(const char of word){
+    if(line&&ctx.measureText(line+char).width>maxWidth)flush();
+    line+=char;
+   }
+  }
+  if(line)flush();
+  y+=gap;
+ }
+ block(el.querySelector(':scope > small')?.textContent,24,700,gold,24);
+ block('PARABÉNS, '+n.person.name.toLocaleUpperCase('pt-BR')+'!',56,800,'#ffffff',16);
+ block(el.querySelector('.gmv-celebration-message')?.textContent,29,400,'#f2e8dd',32);
+ block(el.querySelector('.gmv-celebration-amount')?.textContent,48,700,gold,40);
+ if(n.passed?.length){
+  block('VOCÊ ACABA DE ULTRAPASSAR',23,700,gold,14);
+  block(n.passed.join(', '),32,600,'#ffffff',26);
+ }
+ block(el.querySelector('.gmv-celebration-rank')?.textContent,28,700,gold,0);
+ canvas.height=y+60;
+ const fill=ctx.createRadialGradient(width/2,0,0,width/2,0,canvas.height);
+ fill.addColorStop(0,'#673c3e');fill.addColorStop(.58,'#171017');fill.addColorStop(1,'#080a10');
+ ctx.fillStyle=fill;ctx.fillRect(0,0,width,canvas.height);
+ ctx.strokeStyle=gold;ctx.lineWidth=4;ctx.beginPath();ctx.roundRect(12,12,width-24,canvas.height-24,32);ctx.stroke();
+ ctx.textAlign='center';ctx.textBaseline='top';
+ for(const row of rows){ctx.fillStyle=row.color;ctx.font=row.font;ctx.fillText(row.line,width/2,row.y)}
+ ctx.beginPath();ctx.arc(width/2,166,103,0,2*Math.PI);ctx.fillStyle=gold;ctx.fill();
+ ctx.save();ctx.beginPath();ctx.arc(width/2,166,98,0,2*Math.PI);ctx.clip();
+ ctx.fillStyle='#291b20';ctx.fillRect(width/2-98,68,196,196);
+ ctx.fillStyle=gold;ctx.font='700 54px Arial';ctx.textBaseline='middle';
+ ctx.fillText(initials(n.person.name),width/2,166);
+ const src=el.querySelector('.gmv-celebration-photo img')?.src;
+ if(src){
+  const photo=new Image();photo.crossOrigin='anonymous';photo.src=src;
+  try{
+   await photo.decode();
+   const side=Math.min(photo.naturalWidth,photo.naturalHeight);
+   ctx.drawImage(photo,(photo.naturalWidth-side)/2,(photo.naturalHeight-side)*0.18,side,side,width/2-98,68,196,196);
+  }catch{/* As iniciais representam fotos indisponíveis. */}
+ }
+ ctx.restore();return canvas;
+}
 async function downloadCelebration(el,n){
  try{
-  const img=el.querySelector('img');if(img)await img.decode().catch(()=>{});
-  const canvas=await html2canvas(el,{scale:2,useCORS:true,backgroundColor:null,
-   onclone(doc){const card=doc.getElementById('gmv-event');card.querySelectorAll('button').forEach(b=>b.remove());for(const [key,value] of Object.entries({position:'relative',transform:'none',top:'0',left:'0',animation:'none',opacity:'1','max-height':'none'}))card.style.setProperty(key,value,'important');}
-  });
+  const canvas=await celebrationImage(el,n);
   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error();
   const url=URL.createObjectURL(blob),link=h('a');link.href=url;link.download='Parabéns - '+n.person.name+' - '+n.sale.date+'.png';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
  }catch{alert('Não foi possível baixar a imagem. Abra o card e tente novamente.')}
