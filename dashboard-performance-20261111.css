@@ -211,3 +211,6 @@
 #dashboard .gm-p2-duel .gm-p2-duel-explanation{font-size:12px;line-height:1.6;color:#d6c9c9;margin:0}
 #dashboard .gm-p2-duel-origin{font-size:10px;line-height:1.5;color:#93878e}
 @media(max-width:430px){#dashboard .gm-p2-duel-competitors{grid-template-columns:minmax(0,1fr) 23px minmax(0,1fr);gap:5px}#dashboard .gm-p2-duel-competitor{padding:12px 9px;gap:6px}#dashboard .gm-p2-duel-person{font-size:12px}#dashboard .gm-p2-duel-amount{font-size:13px}#dashboard .gm-p2-duel-status{font-size:8px;max-width:104px}}
+
+#dashboard .gm-p2-feed{max-height:30rem;overflow-y:auto}
+#dashboard .gm-p2-card-download{margin-top:.5rem;min-height:40px}

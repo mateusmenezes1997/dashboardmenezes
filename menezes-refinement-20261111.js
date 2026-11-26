@@ -182,11 +182,11 @@ function sale(){
    saleWatch=setInterval(function(){
     count++;
     var latest=source();
-    var created=latest&&(latest.sales||[]).some(function(x){
+    var created=latest&&(latest.sales||[]).find(function(x){
      return !before.has(String(x.id))&&String(x.consultantId)===String(consultant)&&
        String(x.date)===String(date)&&Math.abs(Number(x.amount)-unit*qty)<0.01;
     });
-    if(created){share.hidden=false;share.focus({preventScroll:true});window.dispatchEvent(new Event('gm:local-sale-saved'))}
+    if(created){share.hidden=false;window.dispatchEvent(new CustomEvent('gm:local-sale-saved',{detail:{saleId:created.id}}))}
     if(created||count>=55){clearInterval(saleWatch);saleWatch=null}
    },250);
   });
@@ -264,6 +264,6 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  if(window.__gmPerformanceLoaderV2)return;
  window.__gmPerformanceLoaderV2=true;
  var script=document.createElement('script');
- script.src='/dashboard-performance-20261111.js?v=4';script.defer=true;
+ script.src='/dashboard-performance-20261111.js?v=5';script.defer=true;
  document.head.appendChild(script);
 })();

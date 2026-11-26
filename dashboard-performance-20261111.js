@@ -116,13 +116,14 @@ function drawFeed(data,source){
  var rows=data.sales.slice().sort(function(a,b){
   var ta=String(a.createdAt||a.at||a.date||''),tb=String(b.createdAt||b.at||b.date||'');
   return tb.localeCompare(ta);
- }).slice(0,5);
+ });
  if(!rows.length){host.innerHTML='<div class="gm-p2-empty">Sem novos lançamentos datados neste mês. A base histórica permanece contabilizada na meta.</div>';return}
  host.innerHTML=rows.map(function(s){
   var label=names[s.consultantId]||'Consultor';
   var date=String(s.date||'');
   return '<div class="gm-p2-feed-item"><span class="gm-p2-feed-icon">✦</span><div><strong>'+esc(label)+' · '+brl(s.amount)+'</strong>'+
-   '<small>'+esc(date.split('-').reverse().join('/'))+' · '+Math.max(1,Math.round(asNum(s.qty)||1))+' cota(s) · '+(s.product==='lar'?'Lar':s.product==='motors'?'Motors':'Não classificado')+'</small></div></div>';
+   '<small>'+esc(date.split('-').reverse().join('/'))+' · '+Math.max(1,Math.round(asNum(s.qty)||1))+' cota(s) · '+(s.product==='lar'?'Lar':s.product==='motors'?'Motors' :'Não classificado')+'</small>'+
+   '<button type="button" class="btn gm-p2-card-download" data-history-card="'+esc(s.id)+'" aria-label="Baixar card de '+esc(label)+'">Baixar card</button></div></div>';
  }).join('');
 }
 function drawWeeks(data,m){
@@ -225,9 +226,10 @@ function refresh(){
 }
 function boot(){
  if(booted)return;booted=true;
- var style=document.createElement('link');style.rel='stylesheet';style.href='/dashboard-performance-20261111.css?v=4';document.head.appendChild(style);
+ var style=document.createElement('link');style.rel='stylesheet';style.href='/dashboard-performance-20261111.css?v=5';document.head.appendChild(style);
  makeLayout();makeTools();refresh();
  var m=byId('monthFilter');if(m)m.addEventListener('change',function(){lastKey='';setTimeout(refresh,80)});
+ window.addEventListener('gm:local-sale-saved',function(){remote=null;refresh()});
  window.addEventListener('gm:performance-state',function(ev){if(ev.detail&&Array.isArray(ev.detail.consultants)){remote=ev.detail;lastKey='';refresh()}});
  document.addEventListener('visibilitychange',function(){if(!document.hidden){lastKey='';refresh()}});
  setInterval(refresh,2800);

@@ -324,8 +324,10 @@ async function downloadCelebration(el,n){
 }
 document.addEventListener('click',event=>{
  const button=event.target.closest('[data-history-card]');if(!button||!authenticated())return;
- const source=localState(),sale=source?.sales.find(s=>s.id===button.dataset.historyCard);
+ const source=[localState(),remoteState].find(data=>data?.sales?.some(s=>s.id===button.dataset.historyCard));
+ const sale=source?.sales.find(s=>s.id===button.dataset.historyCard);
  if(sale)saleCard(source,sale,true);
+ else alert('Atualize o Dashboard para carregar esta venda.');
 });
 function showNextCelebration(){
  if(celebrationActive||!celebrationQueue.length||!authenticated())return;
