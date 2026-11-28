@@ -595,6 +595,34 @@ async function reconcileHistoricalPersonalSalesV3(env){
   return result;
 }
 
+// Links verified against the November team ledger. Equal amounts alone do not identify a sale.
+const novemberPersonalLinks = [
+  ['2026-11-04','MARCO ANTONIO DE PAULA OLIVEIRA',100000,'s1793818782866'],
+  ['2026-11-09','MAICON PEREIRA FIGUEIREDO',100000,'s1794242387958'],
+  ['2026-11-11','MATEUS HENRIQUE SANTOS MENEZES',90000,'secffbe70-4055-487e-9bc2-60794d985a14']
+];
+
+function linkImportedPersonalSales(data) {
+  if (!data || !Array.isArray(data.sales)) return data;
+  let sales = data.sales.slice();
+  for (const [date, name, amount, sourceId] of novemberPersonalLinks) {
+    const seedId = personalSeedId(date, name, amount, 1);
+    const seed = sales.find(s => s.id === seedId);
+    if (!seed || (seed.sourceId && seed.sourceId !== sourceId)) continue;
+    const synced = sales.find(s => s.id !== seedId && s.sourceId === sourceId);
+    if (!synced) {
+      sales = sales.map(s => s === seed ? {...s, sourceId} : s);
+      continue;
+    }
+    const notes = [...new Set([synced.note, seed.note].filter(n => n && n !== 'Venda histórica própria'))];
+    const merged = {...synced, clientName: synced.clientName || seed.clientName,
+      commissionReceived: Math.max(Number(seed.commissionReceived)||0, Number(synced.commissionReceived)||0),
+      note: notes.join('\n')};
+    sales = sales.filter(s => s !== seed).map(s => s === synced ? merged : s);
+  }
+  return {...data, sales};
+}
+
 async function routeMe(req,env) {
   if(!configured(env)) return json(503,{error:'Servidor ainda não configurado'});
   const user=await session(req,env);
@@ -605,14 +633,14 @@ async function routeMe(req,env) {
   if(req.method==='GET') {
     return json(200,{
       revision:doc?.revision||0,
-      data:doc?.data||{sales:[],clients:[],settings:{monthlySalesTarget:5000000,monthlyCommissionTarget:0}}
+      data:linkImportedPersonalSales(doc?.data)||{sales:[],clients:[],settings:{monthlySalesTarget:5000000,monthlyCommissionTarget:0}}
     });
   }
   const body=await parse(req);
   if(body?.action!=='replace') return json(400,{error:'Operação não reconhecida'});
   const expected=doc?.revision||0;
   if(Number(body.revision)!==expected) return json(409,{error:'Sua base pessoal mudou em outra sessão. Reabra a aba EU antes de salvar novamente.'});
-  const data=cleanPersonalData(body.data);
+  const data=linkImportedPersonalSales(cleanPersonalData(body.data));
   const ok=await writeDoc(env,'personal-me',{data},doc?doc.revision:null);
   if(!ok) return json(409,{error:'A base pessoal mudou durante a gravação. Reabra a aba EU antes de tentar novamente.'});
   return json(200,{ok:true,revision:expected+1,data});
