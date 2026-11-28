@@ -686,7 +686,7 @@ export default {
       headers.delete('content-encoding');
       headers.set('cache-control','no-store');
       headers.set('x-gm-ranking-version','premium-v4-20261113');
-      headers.set('x-gm-me-version','me-v12-annual-20261118');
+      headers.set('x-gm-me-version','me-v13-linked-sales-20261128');
       return new Response(html,{status:response.status,statusText:response.statusText,headers});
     }
     try {
