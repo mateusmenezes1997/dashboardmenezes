@@ -162,7 +162,7 @@ function materialize(doc) {
 function saleOK(s,ids) {
   return !!(s&&typeof s.id==='string'&&s.id.length>0&&s.id.length<=200
     &&typeof s.consultantId==='string'&&ids.has(s.consultantId)
-    &&['Lar','Motors','lar','motors','nao_definido'].includes(s.product)
+    &&['Lar','Motors','lar','motors','servicos','nao_definido'].includes(s.product)
     &&Number.isFinite(Number(s.amount))&&Number(s.amount)>0
     &&Number.isInteger(Number(s.qty))&&Number(s.qty)>0
     &&/^\d{4}-\d{2}-\d{2}$/.test(s.date));

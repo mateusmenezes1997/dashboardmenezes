@@ -514,7 +514,7 @@ const MANAGER_SALE_DELETE = `
       var row=document.createElement('div');row.className='gm-sale-row';
       var main=document.createElement('div');main.className='gm-sale-main';
       var prod=document.createElement('b');
-      prod.textContent=(sale.product==='lar'||sale.product==='Lar'?'Lar':sale.product==='motors'||sale.product==='Motors'?'Motors':'Não definido')+' • '+fmtDate(sale.date);
+      prod.textContent=(sale.product==='lar'||sale.product==='Lar'?'Lar':sale.product==='motors'||sale.product==='Motors'?'Motors':sale.product==='servicos'?'Serviços':'Não definido')+' • '+fmtDate(sale.date);
       var qty=document.createElement('small');qty.textContent=(Number(sale.qty)||1)+' cota'+((Number(sale.qty)||1)===1?'':'s');
       main.append(prod,qty);
       var actions=document.createElement('div');actions.className='gm-sale-actions';

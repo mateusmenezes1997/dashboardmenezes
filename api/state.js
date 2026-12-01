@@ -54,7 +54,7 @@ async function currentForWrite(){
 async function write(doc,etag){
  await put(PATH,JSON.stringify(doc),{...(etag?{ifMatch:etag}:{}),access:'private',allowOverwrite:true,contentType:'application/json',addRandomSuffix:false,cacheControlMaxAge:60});
 }
-function saleOK(s,cids){return s&&typeof s.id==='string'&&typeof s.consultantId==='string'&&cids.has(s.consultantId)&&['Lar','Motors','lar','motors','nao_definido'].includes(s.product)&&Number.isFinite(Number(s.amount))&&Number(s.amount)>0&&Number.isInteger(Number(s.qty))&&Number(s.qty)>0&&/^\d{4}-\d{2}-\d{2}$/.test(s.date)}
+function saleOK(s,cids){return s&&typeof s.id==='string'&&typeof s.consultantId==='string'&&cids.has(s.consultantId)&&['Lar','Motors','lar','motors','servicos','nao_definido'].includes(s.product)&&Number.isFinite(Number(s.amount))&&Number(s.amount)>0&&Number.isInteger(Number(s.qty))&&Number(s.qty)>0&&/^\d{4}-\d{2}-\d{2}$/.test(s.date)}
 function conflict(e){return e instanceof BlobPreconditionFailedError||e?.name==='BlobPreconditionFailedError'}
 function withAudit(nextState,currentDoc,actor,action,details={}){
  const before=Array.isArray(currentDoc?.state?.auditTrail)?currentDoc.state.auditTrail:[];

@@ -122,7 +122,7 @@ function drawFeed(data,source){
   var label=names[s.consultantId]||'Consultor';
   var date=String(s.date||'');
   return '<div class="gm-p2-feed-item"><span class="gm-p2-feed-icon">✦</span><div><strong>'+esc(label)+' · '+brl(s.amount)+'</strong>'+
-   '<small>'+esc(date.split('-').reverse().join('/'))+' · '+Math.max(1,Math.round(asNum(s.qty)||1))+' cota(s) · '+(s.product==='lar'?'Lar':s.product==='motors'?'Motors' :'Não classificado')+'</small>'+
+   '<small>'+esc(date.split('-').reverse().join('/'))+' · '+Math.max(1,Math.round(asNum(s.qty)||1))+' cota(s) · '+(s.product==='lar'?'Lar':s.product==='motors'?'Motors':s.product==='servicos'?'Serviços':'Não classificado')+'</small>'+
    '<button type="button" class="btn gm-p2-card-download" data-history-card="'+esc(s.id)+'" aria-label="Baixar card de '+esc(label)+'">Baixar card</button></div></div>';
  }).join('');
 }

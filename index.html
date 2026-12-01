@@ -1030,14 +1030,15 @@ body[data-role="viewer"] #leaders{display:none!important}
     </div>
 
     <div class="card product-card">
-      <div class="section-head"><h3>Mix comercial Lar & Motors</h3><span class="badge">classificação</span></div>
+      <div class="section-head"><h3>Mix comercial por modalidade</h3><span class="badge">classificação</span></div>
       <div class="product-status" id="productStatus">
         <strong>Ainda não definido</strong>
-        <span>Os valores históricos estão registrados apenas no total. Nenhuma divisão entre Lar e Motors foi presumida.</span>
+        <span>Os valores históricos estão registrados apenas no total. Nenhuma divisão por modalidade foi presumida.</span>
       </div>
       <div class="quota-summary" id="managementQuotaSummary">
         <div class="quota-box"><small>Total de cotas</small><b id="quotaTotal">0</b></div>
         <div class="quota-box red"><small>Cotas Lar</small><b id="quotaLar">0</b></div>
+        <div class="quota-box"><small>Cotas Serviços</small><b id="quotaServices">0</b></div>
         <div class="quota-box gold"><small>Cotas Motors</small><b id="quotaMotors">0</b></div>
         <div class="quota-box dim"><small>Não classificadas</small><b id="quotaUnclassified">0</b></div>
       </div>
@@ -1049,7 +1050,7 @@ body[data-role="viewer"] #leaders{display:none!important}
           </div>
           <div class="donut-legend" id="productLegend"></div>
         </div>
-        <div class="chart-note">A pizza mostra a participação de <strong>Lar</strong>, <strong>Motors</strong> e do valor ainda não classificado por modalidade.</div>
+        <div class="chart-note">A pizza mostra a participação de <strong>Lar</strong>, <strong>Motors</strong>, <strong>Serviços</strong> e do valor ainda não classificado por modalidade.</div>
       </div>
       <div class="product-row">
         <div class="prod lar"><div class="name">Lar classificado</div><b id="larValue">—</b><small id="larHint">sem dados classificados</small></div>
@@ -1130,7 +1131,7 @@ body[data-role="viewer"] #leaders{display:none!important}
       </div>
       <div class="table-wrap">
         <table class="leaders-table">
-          <thead><tr><th>#</th><th>Líder</th><th>Próprio</th><th>Equipe</th><th>Estrutura</th><th>Lar</th><th>Motors</th><th>Cotas</th><th>Consultores</th></tr></thead>
+          <thead><tr><th>#</th><th>Líder</th><th>Próprio</th><th>Equipe</th><th>Estrutura</th><th>Lar</th><th>Motors</th><th>Serviços</th><th>Cotas</th><th>Consultores</th></tr></thead>
           <tbody id="leadersRankingBody"></tbody>
         </table>
       </div>
@@ -1361,11 +1362,11 @@ body[data-role="viewer"] #leaders{display:none!important}
 </section>
 
 <section id="sale" class="view hidden">
-  <div class="topbar"><div><div class="eyebrow">Lançamentos</div><h2>Nova venda</h2><div class="sub">Você pode classificar como Lar, Motors ou deixar sem definição.</div></div></div>
+  <div class="topbar"><div><div class="eyebrow">Lançamentos</div><h2>Nova venda</h2><div class="sub">Você pode classificar como Lar, Motors, Serviços ou deixar sem definição.</div></div></div>
   <div class="card form-card">
     <div class="form-grid">
       <div class="field"><label>Consultor</label><select id="saleConsultant"></select></div>
-      <div class="field"><label>Produto</label><select id="saleProduct"><option value="nao_definido">Não definido</option><option value="lar">Consórcio Lar</option><option value="motors">Consórcio Motors</option></select></div>
+      <div class="field"><label>Produto</label><select id="saleProduct"><option value="nao_definido">Não definido</option><option value="lar">Consórcio Lar</option><option value="motors">Consórcio Motors (veículos)</option><option value="servicos">Consórcio de Serviços</option></select></div>
       <div class="field"><label>Valor por cota</label><input id="saleAmount" data-money="1" inputmode="decimal" placeholder="R$ 0,00"/><small class="sale-field-hint">Informe o crédito de cada cota.</small></div>
       <div class="field"><label>Quantidade de cotas</label><input id="saleQty" type="number" min="1" step="1" value="1"/><small class="sale-field-hint">O total será calculado automaticamente.</small></div>
       <div class="sale-total-preview" style="grid-column:1/-1">
@@ -1754,7 +1755,7 @@ body[data-role="viewer"] #leaders{display:none!important}
         </div>
 
         <div class="mini-card mix-card-full">
-          <div class="mix-header"><h4>Mix comercial</h4><span>Lar x Motors</span></div>
+          <div class="mix-header"><h4>Mix comercial</h4><span>Lar, Motors e Serviços</span></div>
           <div class="mix-wrap-clean">
             <div class="mix-donut" id="consultantPie"><div class="mix-center"><strong id="consultantPiePct">0%</strong><small>classificado</small></div></div>
             <div class="mix-legend-clean" id="consultantPieLegend"></div>

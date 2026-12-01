@@ -260,17 +260,22 @@ function setOpeningForMonth(c,m,data){
  };
 }
 function totals(m){
- const monthSales=salesForMonth(m), by={}, larBy={}, motorsBy={}, qtyBy={}, larQtyBy={}, motorsQtyBy={}, unclassifiedQtyBy={};
+ const monthSales=salesForMonth(m), by={}, larBy={}, motorsBy={}, servicesBy={}, servicesQtyBy={}, qtyBy={}, larQtyBy={}, motorsQtyBy={}, unclassifiedQtyBy={};
  state.consultants.forEach(c=>{
   const o=openingForMonth(c,m);
   by[c.id]=o.total;larBy[c.id]=o.lar;motorsBy[c.id]=o.motors;
   larQtyBy[c.id]=o.larQty;motorsQtyBy[c.id]=o.motorsQty;unclassifiedQtyBy[c.id]=o.unclassifiedQty;
   qtyBy[c.id]=larQtyBy[c.id]+motorsQtyBy[c.id]+unclassifiedQtyBy[c.id];
  });
+ let services=0, servicesQty=0;
  let lar=Object.values(larBy).reduce((a,b)=>a+b,0),motors=Object.values(motorsBy).reduce((a,b)=>a+b,0);
- monthSales.forEach(s=>{const a=Number(s.amount)||0,q=Math.max(1,Math.round(Number(s.qty)||1));by[s.consultantId]=(by[s.consultantId]||0)+a;qtyBy[s.consultantId]=(qtyBy[s.consultantId]||0)+q;if(s.product==='lar'){lar+=a;larBy[s.consultantId]=(larBy[s.consultantId]||0)+a;larQtyBy[s.consultantId]=(larQtyBy[s.consultantId]||0)+q}else if(s.product==='motors'){motors+=a;motorsBy[s.consultantId]=(motorsBy[s.consultantId]||0)+a;motorsQtyBy[s.consultantId]=(motorsQtyBy[s.consultantId]||0)+q}else{unclassifiedQtyBy[s.consultantId]=(unclassifiedQtyBy[s.consultantId]||0)+q}});
- const total=Object.values(by).reduce((a,b)=>a+b,0),larQty=Object.values(larQtyBy).reduce((a,b)=>a+b,0),motorsQty=Object.values(motorsQtyBy).reduce((a,b)=>a+b,0),unclassifiedQty=Object.values(unclassifiedQtyBy).reduce((a,b)=>a+b,0),totalQty=larQty+motorsQty+unclassifiedQty;
- return{monthSales,by,larBy,motorsBy,qtyBy,larQtyBy,motorsQtyBy,unclassifiedQtyBy,lar,motors,larCount:larQty,motorsCount:motorsQty,larQty,motorsQty,unclassifiedQty,totalQty,total};
+ monthSales.forEach(s=>{const a=Number(s.amount)||0,q=Math.max(1,Math.round(Number(s.qty)||1));by[s.consultantId]=(by[s.consultantId]||0)+a;qtyBy[s.consultantId]=(qtyBy[s.consultantId]||0)+q;if(s.product==='lar'){lar+=a;larBy[s.consultantId]=(larBy[s.consultantId]||0)+a;larQtyBy[s.consultantId]=(larQtyBy[s.consultantId]||0)+q}else if(s.product==='motors'){motors+=a;motorsBy[s.consultantId]=(motorsBy[s.consultantId]||0)+a;motorsQtyBy[s.consultantId]=(motorsQtyBy[s.consultantId]||0)+q}else if(s.product==='servicos'){
+   services+=a; servicesQty+=q;
+   servicesBy[s.consultantId]=(servicesBy[s.consultantId]||0)+a;
+   servicesQtyBy[s.consultantId]=(servicesQtyBy[s.consultantId]||0)+q;
+ }else{unclassifiedQtyBy[s.consultantId]=(unclassifiedQtyBy[s.consultantId]||0)+q}});
+ const total=Object.values(by).reduce((a,b)=>a+b,0),larQty=Object.values(larQtyBy).reduce((a,b)=>a+b,0),motorsQty=Object.values(motorsQtyBy).reduce((a,b)=>a+b,0),unclassifiedQty=Object.values(unclassifiedQtyBy).reduce((a,b)=>a+b,0),totalQty=larQty+motorsQty+servicesQty+unclassifiedQty;
+ return{services,servicesQty,servicesBy,servicesQtyBy,monthSales,by,larBy,motorsBy,qtyBy,larQtyBy,motorsQtyBy,unclassifiedQtyBy,lar,motors,larCount:larQty,motorsCount:motorsQty,larQty,motorsQty,unclassifiedQty,totalQty,total};
 }
 function formatMonth(m){const[y,mo]=m.split('-');const names=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];return`${names[Number(mo)-1]} ${y}`}
 
@@ -870,9 +875,10 @@ function managementLeaderRows(month){
     const teamTotal=team.reduce((sum,c)=>sum+Number(t.by[c.id]||0),0);
     const structure=own+teamTotal;
     const lar=ids.reduce((sum,id)=>sum+Number(t.larBy[id]||0),0);
+    const services=ids.reduce((sum,id)=>sum+Number(t.servicesBy[id]||0),0);
     const motors=ids.reduce((sum,id)=>sum+Number(t.motorsBy[id]||0),0);
     const quotas=ids.reduce((sum,id)=>sum+Number(t.qtyBy[id]||0),0);
-    return {leader,team,own,teamTotal,structure,lar,motors,quotas};
+    return {leader,team,own,teamTotal,structure,lar,motors,services,quotas};
   }).sort((a,b)=>b.structure-a.structure || a.leader.name.localeCompare(b.leader.name,'pt-BR'));
 }
 function renderLeadersManagement(){
@@ -908,14 +914,14 @@ function renderLeadersManagement(){
         <div><span>Próprio</span><b>${money(r.own)}</b></div>
         <div><span>Equipe</span><b>${money(r.teamTotal)}</b></div>
         <div><span>Lar</span><b>${money(r.lar)}</b></div>
-        <div><span>Motors</span><b>${money(r.motors)}</b></div>
+        <div><span>Motors</span><b>${money(r.motors)}</b></div><div><span>Serviços</span><b>${money(r.services)}</b></div>
       </div>
     </div>`).join('') || '<div class="empty">Nenhuma liderança vinculada à gestão.</div>';
   document.getElementById('leadersRankingBody').innerHTML=rows.map((r,i)=>`
     <tr>
       <td class="position"><strong>${i+1}º</strong></td>
       <td><div class="person"><div class="avatar" style="overflow:hidden">${r.leader.photo?`<img src="${esc(r.leader.photo)}" alt="Foto de ${esc(r.leader.name)}" style="width:100%;height:100%;object-fit:cover;object-position:center;display:block">`:esc(initials(r.leader.name))}</div><div><div class="name">${esc(r.leader.name)}</div><small style="color:#7f8995">Líder • Gestão Menezes</small></div></div></td>
-      <td>${money(r.own)}</td><td>${money(r.teamTotal)}</td><td>${money(r.structure)}</td><td>${money(r.lar)}</td><td>${money(r.motors)}</td><td>${r.quotas}</td><td>${r.team.length}</td>
+      <td>${money(r.own)}</td><td>${money(r.teamTotal)}</td><td>${money(r.structure)}</td><td>${money(r.lar)}</td><td>${money(r.motors)}</td><td>${money(r.services)}</td><td>${r.quotas}</td><td>${r.team.length}</td>
     </tr>`).join('');
 }
 async function exportLeadersRanking(){
@@ -1034,7 +1040,7 @@ function renderLeadership(rows){
 
 function render(){
  const m=document.getElementById('monthFilter').value;
- const {monthSales,by,lar,motors,larCount,motorsCount,larQty,motorsQty,unclassifiedQty,totalQty,total}=totals(m);
+ const {monthSales,by,lar,motors,services,servicesQty,larCount,motorsCount,larQty,motorsQty,unclassifiedQty,totalQty,total}=totals(m);
  const target=Number(state.settings.teamTarget)||0,pct=target?Math.min(100,total/target*100):0,gap=Math.max(0,target-total);
  const allRows=state.consultants.map(c=>({...c,total:by[c.id]||0})).sort((a,b)=>b.total-a.total);
  const rows=allRows.filter(r=>r.total>0);
@@ -1109,29 +1115,32 @@ function render(){
        </div>`;
    }
  }
- const classified=lar+motors;
+ const classified=lar+motors+services;
+ document.getElementById("quotaServices").textContent=String(servicesQty);
  const unclassified=Math.max(0,total-classified);
  const classifiedPct=total?((classified/total)*100):0;
  document.getElementById('quotaTotal').textContent=String(totalQty);document.getElementById('quotaLar').textContent=String(larQty);document.getElementById('quotaMotors').textContent=String(motorsQty);document.getElementById('quotaUnclassified').textContent=String(unclassifiedQty);
  if(classified>0){
-   document.getElementById('productStatus').innerHTML=`<strong>${money(classified)} classificados</strong><span>Somente vendas que você identificou como Lar ou Motors entram neste bloco. O restante segue no total da gestão, mas sem modalidade definida.</span>`;
+   document.getElementById('productStatus').innerHTML=`<strong>${money(classified)} classificados</strong><span>Somente vendas que você identificou como Lar, Motors ou Serviços entram neste bloco. O restante segue no total da gestão, mas sem modalidade definida.</span>`;
    document.getElementById('larValue').textContent=money(lar);
    document.getElementById('motorsValue').textContent=money(motors);
    document.getElementById('larHint').textContent=`${larCount} cota${larCount===1?'':'s'} Lar`;
    document.getElementById('motorsHint').textContent=`${motorsCount} cota${motorsCount===1?'':'s'} Motors`;
  }else{
-   document.getElementById('productStatus').innerHTML=`<strong>Ainda não definido</strong><span>Os valores históricos estão registrados apenas no total. Nenhuma divisão entre Lar e Motors foi presumida.</span>`;
+   document.getElementById('productStatus').innerHTML=`<strong>Ainda não definido</strong><span>Os valores históricos estão registrados apenas no total. Nenhuma divisão por modalidade foi presumida.</span>`;
    document.getElementById('larValue').textContent='—';document.getElementById('motorsValue').textContent='—';
    document.getElementById('larHint').textContent='sem dados classificados';document.getElementById('motorsHint').textContent='sem dados classificados';
  }
  const larPct=total?((lar/total)*100):0;
+ const servicesPct=total?100*services/total:0;
  const motorsPct=total?((motors/total)*100):0;
- const unPct=Math.max(0,100-larPct-motorsPct);
- document.getElementById('productDonut').style.background=`conic-gradient(var(--red) 0 ${larPct}%, var(--gold) ${larPct}% ${larPct+motorsPct}%, #2a313b ${larPct+motorsPct}% 100%)`;
+ const unPct=Math.max(0,100-larPct-motorsPct-servicesPct);
+ document.getElementById('productDonut').style.background=`conic-gradient(var(--red) 0 ${larPct}%, var(--gold) ${larPct}% ${larPct+motorsPct}%, #4a9388 ${larPct+motorsPct}% ${larPct+motorsPct+servicesPct}%, #2a313b ${larPct+motorsPct+servicesPct}% 100%)`;
  document.getElementById('classifiedPct').textContent=`${classifiedPct.toFixed(0).replace('.',',')}%`;
  document.getElementById('productLegend').innerHTML=`
    <div class="legend-item"><div class="legend-left"><span class="legend-dot" style="background:var(--red)"></span><div><b>Lar</b><small>${larPct.toFixed(1).replace('.',',')}% da gestão</small></div></div><div class="legend-val">${money(lar)}</div></div>
    <div class="legend-item"><div class="legend-left"><span class="legend-dot" style="background:var(--gold)"></span><div><b>Motors</b><small>${motorsPct.toFixed(1).replace('.',',')}% da gestão</small></div></div><div class="legend-val">${money(motors)}</div></div>
+   <div class="legend-item"><div class="legend-left"><span class="legend-dot" style="background:#4a9388"></span><div><b>Serviços</b><small>${servicesPct.toFixed(1).replace('.',',')}% da gestão</small></div></div><div class="legend-val">${money(services)}</div></div>
    <div class="legend-item"><div class="legend-left"><span class="legend-dot" style="background:#5b6470"></span><div><b>Não classificado</b><small>${unPct.toFixed(1).replace('.',',')}% da gestão</small></div></div><div class="legend-val">${money(unclassified)}</div></div>`;
 
  renderLeadersManagement();
@@ -1184,7 +1193,7 @@ function render(){
  const recent=[...monthSales].sort((a,b)=>String(b.date).localeCompare(String(a.date)));
  document.getElementById('recent').innerHTML=recent.length?recent.map(s=>{
    const c=state.consultants.find(x=>x.id===s.consultantId);
-   const prod=s.product==='lar'?'Lar':s.product==='motors'?'Motors':'Não definido';
+   const prod=s.product==='lar'?'Lar':s.product==='motors'?'Motors':s.product==='servicos'?'Serviços':'Não definido';
    return`<div class="recentitem"><div style="min-width:0"><b>${esc(c?.name||'Consultor')}</b><small>${esc(prod)} • ${esc(s.date)}</small></div><div class="recentitem-actions"><b>${money(s.amount)}</b><button class="btn" type="button" data-history-card="${esc(s.id)}">Baixar card</button><button class="sale-delete-btn" type="button" data-delete-sale="${esc(s.id)}" data-sale-name="${esc(c?.name||'Consultor')}" data-sale-amount="${Number(s.amount)||0}">Excluir</button></div></div>`
  }).join(''):'<div class="empty">Nenhuma nova venda lançada nesta versão ainda.</div>';
 
@@ -1219,15 +1228,15 @@ let editingSalesId=null;
 let consultantFocusId=null;
 function consultantMonthSales(id,m){
   const list=state.sales.filter(s=>s.consultantId===id&&monthKey(s.date)===m);
-  return{total:list.reduce((a,s)=>a+(Number(s.amount)||0),0),lar:list.filter(s=>s.product==='lar').reduce((a,s)=>a+(Number(s.amount)||0),0),motors:list.filter(s=>s.product==='motors').reduce((a,s)=>a+(Number(s.amount)||0),0),larQty:list.filter(s=>s.product==='lar').reduce((a,s)=>a+Math.max(1,Math.round(Number(s.qty)||1)),0),motorsQty:list.filter(s=>s.product==='motors').reduce((a,s)=>a+Math.max(1,Math.round(Number(s.qty)||1)),0),unclassifiedQty:list.filter(s=>s.product!=='lar'&&s.product!=='motors').reduce((a,s)=>a+Math.max(1,Math.round(Number(s.qty)||1)),0)};
+  return{total:list.reduce((a,s)=>a+(Number(s.amount)||0),0),lar:list.filter(s=>s.product==='lar').reduce((a,s)=>a+(Number(s.amount)||0),0),motors:list.filter(s=>s.product==='motors').reduce((a,s)=>a+(Number(s.amount)||0),0),larQty:list.filter(s=>s.product==='lar').reduce((a,s)=>a+Math.max(1,Math.round(Number(s.qty)||1)),0),motorsQty:list.filter(s=>s.product==='motors').reduce((a,s)=>a+Math.max(1,Math.round(Number(s.qty)||1)),0),unclassifiedQty:list.filter(s=>s.product!=='lar'&&s.product!=='motors'&&s.product!=='servicos').reduce((a,s)=>a+Math.max(1,Math.round(Number(s.qty)||1)),0)};
 }
 function updateEditUnclassified(){
   const total=Math.max(0,parseNumber(document.getElementById('editSalesTotal').value)||0);
   const lar=Math.max(0,parseNumber(document.getElementById('editSalesLar').value)||0);
   const motors=Math.max(0,parseNumber(document.getElementById('editSalesMotors').value)||0);
-  const un=total-lar-motors;
+  const un=total-lar-motors-Number(document.getElementById("editSalesModal").dataset.services||0);
   document.getElementById('editSalesUnclassified').textContent=money(Math.max(0,un));
-  document.getElementById('editSalesError').textContent=un<0?'Lar + Motors não podem ultrapassar o total vendido.':'';
+  document.getElementById('editSalesError').textContent=un<0?'Os valores por modalidade não podem ultrapassar o total vendido.':'';
 }
 function openEditSales(id){
   if(!requireManager())return;
@@ -1235,6 +1244,9 @@ function openEditSales(id){
   const m=document.getElementById('monthFilter').value;
   const t=totals(m);
   editingSalesId=id;
+  const modal=document.getElementById("editSalesModal");
+  modal.dataset.services=t.servicesBy[id]||0;
+  modal.dataset.servicesQty=t.servicesQtyBy[id]||0;
   document.getElementById('editSalesTitle').textContent=`Editar vendas — ${c.name}`;
   document.getElementById('editSalesSummary').textContent=`Mês selecionado: ${formatMonth(m)}. Ajuste valores e a quantidade de cotas por modalidade.`;
   setCurrencyInputValue('editSalesTotal', Number(t.by[id]||0));
@@ -1248,7 +1260,7 @@ function openEditSales(id){
 }
 function closeEditSales(){editingSalesId=null;document.getElementById('editSalesModal').classList.add('hidden')}
 ['editSalesTotal','editSalesLar','editSalesMotors'].forEach(id=>document.getElementById(id).addEventListener('input',updateEditUnclassified));
-function updateEditQuotaTotal(){const q=['editQtyLar','editQtyMotors','editQtyUnclassified'].reduce((a,id)=>a+Math.max(0,Math.round(Number(document.getElementById(id).value)||0)),0);document.getElementById('editQtyTotal').textContent=String(q)}
+function updateEditQuotaTotal(){const q=['editQtyLar','editQtyMotors','editQtyUnclassified'].reduce((a,id)=>a+Math.max(0,Math.round(Number(document.getElementById(id).value)||0)),0);document.getElementById('editQtyTotal').textContent=String(q+Number(document.getElementById("editSalesModal").dataset.servicesQty||0))}
 ['editQtyLar','editQtyMotors','editQtyUnclassified'].forEach(id=>document.getElementById(id).addEventListener('input',updateEditQuotaTotal));
 document.getElementById('closeEditSales').onclick=closeEditSales;
 document.getElementById('cancelEditSales').onclick=closeEditSales;
@@ -1260,7 +1272,7 @@ document.getElementById('saveEditSales').onclick=()=>{
   const total=Math.max(0,parseNumber(document.getElementById('editSalesTotal').value)||0);
   const lar=Math.max(0,parseNumber(document.getElementById('editSalesLar').value)||0);
   const motors=Math.max(0,parseNumber(document.getElementById('editSalesMotors').value)||0);
-  if(lar+motors>total+.009){document.getElementById('editSalesError').textContent='Lar + Motors não podem ultrapassar o total vendido.';return}
+  if(lar+motors+Number(document.getElementById("editSalesModal").dataset.services||0)>total+.009){document.getElementById('editSalesError').textContent='Os valores por modalidade não podem ultrapassar o total vendido.';return}
   const m=document.getElementById('monthFilter').value;
   const booked=consultantMonthSales(editingSalesId,m);
   if(total<booked.total-.009||lar<booked.lar-.009||motors<booked.motors-.009){
@@ -1337,7 +1349,7 @@ function renderTeam(){
  const m=document.getElementById('monthFilter').value;
  const t=totals(m);
  const overallTotal=t.total||0;
- const rows=state.consultants.map(c=>({...c,total:Number(t.by[c.id]||0),lar:Number(t.larBy[c.id]||0),motors:Number(t.motorsBy[c.id]||0),qty:Number(t.qtyBy[c.id]||0),larQty:Number(t.larQtyBy[c.id]||0),motorsQty:Number(t.motorsQtyBy[c.id]||0),unclassifiedQty:Number(t.unclassifiedQtyBy[c.id]||0)})).map(c=>({...c,unclassified:Math.max(0,c.total-c.lar-c.motors)})).sort((a,b)=>b.total-a.total||a.name.localeCompare(b.name,'pt-BR'));
+ const rows=state.consultants.map(c=>({...c,total:Number(t.by[c.id]||0),lar:Number(t.larBy[c.id]||0),motors:Number(t.motorsBy[c.id]||0),services:Number(t.servicesBy[c.id]||0),servicesQty:Number(t.servicesQtyBy[c.id]||0),qty:Number(t.qtyBy[c.id]||0),larQty:Number(t.larQtyBy[c.id]||0),motorsQty:Number(t.motorsQtyBy[c.id]||0),unclassifiedQty:Number(t.unclassifiedQtyBy[c.id]||0)})).map(c=>({...c,unclassified:Math.max(0,c.total-c.lar-c.motors-c.services)})).sort((a,b)=>b.total-a.total||a.name.localeCompare(b.name,'pt-BR'));
  const roleLabel=c=>c.role==='gestor'?'Gestor':c.role==='trainee'?'Trainee':c.gender==='f'?'Consultora':'Consultor';
  const findLeader=c=>state.consultants.find(x=>x.id===c.leaderId);
  const teamPhrase=c=>{
@@ -1370,11 +1382,12 @@ function renderTeam(){
  const target=Number(c.target)||Number(state.settings.defaultTarget)||5000000;
  const pct=target?Math.min(100,(c.total/target)*100):0;
  const gap=Math.max(0,target-c.total);
- const classified=c.lar+c.motors;
+ const classified=c.lar+c.motors+c.services;
  const pieBase=Math.max(c.total,classified+c.unclassified,0);
  const larPct=pieBase?(c.lar/pieBase)*100:0;
+ const servicesPct=pieBase?100*c.services/pieBase:0;
  const motorsPct=pieBase?(c.motors/pieBase)*100:0;
- const unPct=Math.max(0,100-larPct-motorsPct);
+ const unPct=Math.max(0,100-larPct-motorsPct-servicesPct);
  const rankIndex=Math.max(0,rows.findIndex(x=>x.id===c.id))+1;
  const needs=(lvl.next?Math.max(0,lvl.next.value-c.total):0);
  const firstName=(c.name||'Consultor').split(' ')[0];
@@ -1553,8 +1566,8 @@ function renderTeam(){
    commissionStatusEl.innerHTML='<i></i>'+(commissionDaysLeft===0?'Fechamento hoje':commissionDaysLeft<=3?'Alerta final':'Próximo fechamento');
  }
 
- const pie=document.getElementById('consultantPie'); pie.style.background=pieBase?('conic-gradient(#d52b38 0 '+larPct+'%, #c89c58 '+larPct+'% '+(larPct+motorsPct)+'%, #313b48 '+(larPct+motorsPct)+'% 100%)'):'conic-gradient(#313b48 0 100%)';
- document.getElementById('consultantPieLegend').innerHTML=[{label:'Imóveis (Lar)',value:c.lar,pct:larPct,qty:c.larQty,color:'#d52b38'},{label:'Motors',value:c.motors,pct:motorsPct,qty:c.motorsQty,color:'#c89c58'}].map(item=>'<div class="mix-row"><div class="left"><span class="dot" style="background:'+item.color+'"></span><div><b>'+item.label+'</b><small>'+item.qty+' cota'+(item.qty===1?'':'s')+' • '+item.pct.toFixed(1).replace('.',',')+'% da produção</small></div></div><div class="value">'+money(item.value)+'</div></div>').join('') + (c.unclassified>0?('<div class="mix-row"><div class="left"><span class="dot" style="background:#313b48"></span><div><b>Não classificado</b><small>'+c.unclassifiedQty+' cota'+(c.unclassifiedQty===1?'':'s')+' • '+unPct.toFixed(1).replace('.',',')+'% da produção</small></div></div><div class="value">'+money(c.unclassified)+'</div></div>'):'');
+ const pie=document.getElementById('consultantPie'); pie.style.background=pieBase?('conic-gradient(#d52b38 0 '+larPct+'%, #c89c58 '+larPct+'% '+(larPct+motorsPct)+'%, #4a9388 '+(larPct+motorsPct)+'% '+(larPct+motorsPct+servicesPct)+'%, #313b48 '+(larPct+motorsPct+servicesPct)+'% 100%)'):'conic-gradient(#313b48 0 100%)';
+ document.getElementById('consultantPieLegend').innerHTML=[{label:'Imóveis (Lar)',value:c.lar,pct:larPct,qty:c.larQty,color:'#d52b38'},{label:'Motors',value:c.motors,pct:motorsPct,qty:c.motorsQty,color:'#c89c58'},{label:'Serviços',value:c.services,pct:servicesPct,qty:c.servicesQty,color:'#4a9388'}].map(item=>'<div class="mix-row"><div class="left"><span class="dot" style="background:'+item.color+'"></span><div><b>'+item.label+'</b><small>'+item.qty+' cota'+(item.qty===1?'':'s')+' • '+item.pct.toFixed(1).replace('.',',')+'% da produção</small></div></div><div class="value">'+money(item.value)+'</div></div>').join('') + (c.unclassified>0?('<div class="mix-row"><div class="left"><span class="dot" style="background:#313b48"></span><div><b>Não classificado</b><small>'+c.unclassifiedQty+' cota'+(c.unclassifiedQty===1?'':'s')+' • '+unPct.toFixed(1).replace('.',',')+'% da produção</small></div></div><div class="value">'+money(c.unclassified)+'</div></div>'):'');
  const teamEditor=document.getElementById('consultantTeamEditor');
  const leaderSelect=document.getElementById('consultantLeaderSelect');
  const teamEditorLabel=document.getElementById('consultantTeamEditorLabel');

@@ -72,7 +72,7 @@ function paintLast(){
  var name=person&&person.name||'Consultor';
  text(byId('gmv7-last-name'),name);
  text(byId('gmv7-last-amount'),brl(sale.amount));
- text(byId('gmv7-last-meta'),String(sale.date||'').split('-').reverse().join('/')+'  •  '+(String(sale.product||'').toLowerCase()==='motors'?'Motors':'Lar / Crédito'));
+ text(byId('gmv7-last-meta'),String(sale.date||'').split('-').reverse().join('/')+'  •  '+(String(sale.product||'').toLowerCase()==='motors'?'Motors':sale.product==='servicos'?'Serviços':'Lar / Crédito'));
  if(holder){
   var photo=getPhoto(person);
   if(!photo){var official=document.querySelector('#gmv-champions .gmv-champion[data-id="'+CSS.escape(String(sale.consultantId))+'"] .gmv-portrait img');if(official)photo=getPhoto({photo:official.getAttribute('src')})}
