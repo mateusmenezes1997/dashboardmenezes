@@ -213,6 +213,10 @@ function moveClientToStage(clientId,targetStage,source){
  if(!client||!PIPELINE_STAGES.some(function(x){return x.id===targetStage}))return Promise.resolve(false);
  var oldStage=normalizeStage(client);
  if(oldStage===targetStage)return Promise.resolve(false);
+ if(targetStage==='won'){
+   openSaleFromClient(client);
+   return Promise.resolve(true);
+ }
  var backup={
    stage:client.stage,status:client.status,temperature:client.temperature,
    nextAction:client.nextAction,nextContact:client.nextContact,nextContactTime:client.nextContactTime,
@@ -817,7 +821,7 @@ function installNav(){
 async function boot(){
  try{var r=await api('/api/session');if(r.role!=='gestor')return}catch(e){return}
  document.querySelectorAll('link[href*="me-dashboard-20261118.css"]').forEach(function(el){el.remove()});
- var link=document.createElement('link');link.rel='stylesheet';link.href='/me-dashboard-v7-20261118.css?v=15-dragdrop-20261202';document.head.appendChild(link);
+ var link=document.createElement('link');link.rel='stylesheet';link.href='/me-dashboard-v7-20261118.css?v=16-dragdrop-final-20261202';document.head.appendChild(link);
  build();installNav();setInterval(installNav,1800);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
