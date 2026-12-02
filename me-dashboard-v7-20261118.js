@@ -4,7 +4,7 @@
 if(window.__gmMeDashboardV7)return;
 window.__gmMeDashboardV7=true;
 
-var app=null,data={sales:[],clients:[],settings:{monthlySalesTarget:5000000,monthlyCommissionTarget:0}},revision=0,period='',active='overview',saving=false,salesQuery='',salesProduct='',salesStatus='',clientsQuery='',clientStageFilter='',clientTempFilter='',pendingClientConversionId='',draggingClientId='',dragSourceStage='',profile={name:'Mateus Menezes',role:'Gestor Comercial',photo:''};
+var app=null,data={sales:[],clients:[],settings:{monthlySalesTarget:5000000,monthlyCommissionTarget:0}},revision=0,period='',active='overview',saving=false,salesQuery='',salesProduct='',salesStatus='',clientsQuery='',clientStageFilter='',clientTempFilter='',pendingClientConversionId='',draggingClientId='',dragSourceStage='',pipelineView='kanban',pipelinePriorityOnly=false,pipelineShowArchive=false,pipelineListExpanded=false,openLeadMenuId='',profile={name:'Mateus Menezes',role:'Gestor Comercial',photo:''};
 var brl=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',minimumFractionDigits:0,maximumFractionDigits:0});
 var brl2=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',minimumFractionDigits:2,maximumFractionDigits:2});
 var fmtDate=new Intl.DateTimeFormat('pt-BR',{timeZone:'UTC'});
@@ -113,7 +113,7 @@ function renderSaleCommissionPreview(form){
 }
 function saleStatusClass(s){s=String(s||'').toLowerCase();if(s.includes('cancel')||s.includes('inad'))return 'bad';if(s.includes('contempl')||s.includes('receb'))return 'ok';return 'warn'}
 function clientStatusClass(s){s=String(s||'').toLowerCase();if(s.includes('cancel')||s.includes('perd'))return 'bad';if(s.includes('contempl')||s.includes('ativo')||s.includes('cliente'))return 'ok';return 'warn'}
-/* GM_ME_CRM_PIPELINE_20261202 */
+/* GM_ME_CRM_PIPELINE_V2_20261202 */
 var PIPELINE_STAGES=[
  {id:'new',label:'Novo Lead',short:'Novo',step:'01'},
  {id:'contact',label:'Contato feito',short:'Contato',step:'02'},
@@ -124,13 +124,25 @@ var PIPELINE_STAGES=[
  {id:'won',label:'Fechado',short:'Fechado',step:'07'},
  {id:'lost',label:'Perdido',short:'Perdido',step:'08'}
 ];
+var PIPELINE_ACTIVE_IDS=['new','contact','meeting','proposal','negotiation','closing'];
+var PIPELINE_ACTIVE_STAGES=PIPELINE_STAGES.filter(function(x){return PIPELINE_ACTIVE_IDS.includes(x.id)});
+var PIPELINE_ARCHIVE_STAGES=PIPELINE_STAGES.filter(function(x){return x.id==='won'||x.id==='lost'});
 var PIPELINE_TEMPS={hot:{label:'Quente',icon:'🔥'},warm:{label:'Morno',icon:'🟡'},nurture:{label:'Nutrição',icon:'🔵'},cold:{label:'Parado',icon:'⚫'}};
+var PIPELINE_PROBABILITY={new:10,contact:20,meeting:35,proposal:50,negotiation:70,closing:90,won:100,lost:0};
+var LOSS_REASONS=['Preço / parcela','Sem dinheiro agora','Não respondeu','Fechou com concorrente','Momento errado','Não entendeu valor','Sem interesse','Outro'];
 function stageMeta(stageId){return PIPELINE_STAGES.find(function(x){return x.id===stageId})||PIPELINE_STAGES[0]}
 function leadInitials(name){
  var parts=String(name||'Lead').trim().split(/\s+/).filter(Boolean);
  if(!parts.length)return 'LD';
  if(parts.length===1)return parts[0].slice(0,2).toUpperCase();
  return (parts[0][0]+parts[parts.length-1][0]).toUpperCase();
+}
+function leadFirstName(name){return String(name||'').trim().split(/\s+/)[0]||'tudo bem'}
+function nowIso(){return new Date().toISOString()}
+function defaultProbability(stage){return Object.prototype.hasOwnProperty.call(PIPELINE_PROBABILITY,stage)?PIPELINE_PROBABILITY[stage]:10}
+function normalizeProbability(c){
+ var p=Number(c&&c.probability);
+ return Number.isFinite(p)&&p>=0&&p<=100?Math.round(p):defaultProbability(normalizeStage(c));
 }
 function pipelineUrgencyLabel(state){
  if(state==='overdue')return 'Atrasado';
@@ -165,14 +177,39 @@ function actionState(c){
  var d=String(c&&c.nextContact||'');if(!d)return 'none';
  var t=today();if(d<t)return 'overdue';if(d===t)return 'today';return 'future';
 }
+function dateDaysAgo(value){
+ var raw=String(value||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(raw))return 0;
+ var a=new Date(raw+'T00:00:00Z'),b=new Date(today()+'T00:00:00Z');
+ return Math.max(0,Math.floor((b-a)/86400000));
+}
+function stageDays(c){return dateDaysAgo(c&&c.stageEnteredAt||c&&c.createdAt||today())}
+function lastActivityDate(c){
+ var dates=[];
+ if(c&&c.lastContact)dates.push(String(c.lastContact).slice(0,10));
+ if(c&&Array.isArray(c.history))c.history.forEach(function(h){var d=String(h&&h.date||'').slice(0,10);if(/^\d{4}-\d{2}-\d{2}$/.test(d))dates.push(d)});
+ if(c&&c.createdAt)dates.push(String(c.createdAt).slice(0,10));
+ dates=dates.filter(function(d){return /^\d{4}-\d{2}-\d{2}$/.test(d)}).sort().reverse();
+ return dates[0]||'';
+}
+function inactivityDays(c){var d=lastActivityDate(c);return d?dateDaysAgo(d):0}
+function staleState(c){var d=inactivityDays(c);return d>=10?'critical':d>=5?'stale':''}
+function datePlusDays(n){
+ var d=new Date(today()+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+Number(n||0));
+ return d.toISOString().slice(0,10);
+}
+function nextFriday(){
+ var d=new Date(today()+'T12:00:00Z'),day=d.getUTCDay(),add=(5-day+7)%7;if(add===0)add=7;
+ d.setUTCDate(d.getUTCDate()+add);return d.toISOString().slice(0,10);
+}
 function pipelineMetrics(){
- var rows=data.clients||[],open=rows.filter(isOpenLead),todayN=0,overdue=0,hot=0,potential=0;
+ var rows=data.clients||[],open=rows.filter(isOpenLead),todayN=0,overdue=0,hot=0,potential=0,forecast=0,forgotten=0;
  open.forEach(function(c){
-   potential+=num(c.credit);
+   potential+=num(c.credit);forecast+=num(c.credit)*(normalizeProbability(c)/100);
    if(normalizeTemp(c)==='hot')hot++;
    var a=actionState(c);if(a==='today')todayN++;if(a==='overdue')overdue++;
+   if(inactivityDays(c)>=5)forgotten++;
  });
- return {open:open.length,hot:hot,today:todayN,overdue:overdue,potential:potential};
+ return {open:open.length,hot:hot,today:todayN,overdue:overdue,potential:potential,forecast:forecast,forgotten:forgotten,won:rows.filter(function(c){return normalizeStage(c)==='won'}).length,lost:rows.filter(function(c){return normalizeStage(c)==='lost'}).length};
 }
 function priorityClients(){
  var rank={overdue:0,today:1,future:2,none:3},tempRank={hot:0,warm:1,nurture:2,cold:3};
@@ -196,10 +233,64 @@ function stageOptions(selected){
 function tempOptions(selected){
  return Object.keys(PIPELINE_TEMPS).map(function(k){var x=PIPELINE_TEMPS[k];return '<option value="'+k+'" '+(k===selected?'selected':'')+'>'+x.icon+' '+esc(x.label)+'</option>'}).join('');
 }
-function addClientHistory(c,text){
+function probabilityOptions(selected){
+ var values=[10,20,25,35,50,60,70,75,80,90,95,100];
+ if(!values.includes(Number(selected)))values.push(Number(selected)||10);
+ return values.sort(function(a,b){return a-b}).map(function(v){return '<option value="'+v+'" '+(Number(selected)===v?'selected':'')+'>'+v+'%</option>'}).join('');
+}
+function lossReasonOptions(selected){
+ return '<option value="">Selecione o motivo</option>'+LOSS_REASONS.map(function(x){return '<option '+(x===selected?'selected':'')+'>'+esc(x)+'</option>'}).join('');
+}
+function addClientHistory(c,text,type){
  if(!Array.isArray(c.history))c.history=[];
- c.history.unshift({date:new Date().toISOString(),text:String(text||'')});
- c.history=c.history.slice(0,30);
+ c.history.unshift({date:nowIso(),text:String(text||''),type:String(type||'activity')});
+ c.history=c.history.slice(0,60);
+}
+function originMetrics(){
+ var map={};
+ (data.clients||[]).forEach(function(c){
+   var key=String(c.origin||'Sem origem').trim()||'Sem origem';
+   if(!map[key])map[key]={origin:key,total:0,won:0,lost:0,potential:0,forecast:0};
+   var x=map[key];x.total++;x.potential+=num(c.credit);x.forecast+=num(c.credit)*(normalizeProbability(c)/100);
+   if(normalizeStage(c)==='won')x.won++;if(normalizeStage(c)==='lost')x.lost++;
+ });
+ return Object.keys(map).map(function(k){var x=map[k];x.rate=x.total?x.won/x.total*100:0;return x}).sort(function(a,b){return b.won-a.won||b.total-a.total||b.potential-a.potential});
+}
+function funnelMetrics(){
+ return PIPELINE_ACTIVE_STAGES.map(function(stage,i){
+   var rows=(data.clients||[]).filter(function(c){return normalizeStage(c)===stage.id});
+   var prev=i?(data.clients||[]).filter(function(c){return normalizeStage(c)===PIPELINE_ACTIVE_STAGES[i-1].id}).length:rows.length;
+   return {stage:stage,count:rows.length,value:rows.reduce(function(a,c){return a+num(c.credit)},0),conversion:i?(prev?rows.length/prev*100:0):100};
+ });
+}
+function smartPipelineSummary(m){
+ var parts=[];
+ if(m.overdue)parts.push(m.overdue+' atrasado'+(m.overdue===1?'':'s'));
+ if(m.today)parts.push(m.today+' follow-up'+(m.today===1?'':'s')+' hoje');
+ if(m.hot)parts.push(m.hot+' lead'+(m.hot===1?' quente':'s quentes'));
+ if(m.forgotten)parts.push(m.forgotten+' sem atividade há 5+ dias');
+ return (parts.length?'Hoje: '+parts.join(', ')+'. ':'Pipeline em dia. ')+
+   'Forecast ponderado de '+brl.format(m.forecast)+' sobre '+brl.format(m.potential)+' em potencial.';
+}
+function followupSuggestion(c){
+ var first=leadFirstName(c&&c.name),stage=normalizeStage(c),temp=normalizeTemp(c);
+ var intro='Oi, '+first+', tudo bem? ';
+ var text='';
+ if(stage==='new')text='Queria entender melhor seu objetivo e te mostrar uma forma simples de estruturar isso sem compromisso. Quando fica melhor para falarmos alguns minutos?';
+ else if(stage==='contact')text='Passando para retomar nosso contato. Pelo que conversamos, acredito que consigo te mostrar um caminho bem objetivo para o que você busca. Posso te explicar hoje?';
+ else if(stage==='meeting')text='Só confirmando nosso próximo passo. Separei os pontos principais para deixarmos a conversa bem prática e focada no seu objetivo.';
+ else if(stage==='proposal')text='Queria saber o que você achou da simulação que te enviei. Tem algum ponto específico que você queira ajustar para ficar confortável em avançar?';
+ else if(stage==='negotiation')text='Estou retomando porque vejo que estamos perto de definir a melhor estrutura. O que falta hoje para você se sentir seguro para avançarmos?';
+ else if(stage==='closing')text='Deixei tudo alinhado por aqui. Se estiver de acordo, consigo seguir com você no próximo passo e deixar a contratação encaminhada.';
+ else if(stage==='won')text='Obrigado pela confiança. Vou continuar acompanhando de perto para garantir que os próximos passos sejam simples e bem conduzidos.';
+ else text='Queria agradecer pelo tempo e entender se faz sentido eu retomar esse assunto mais à frente, em um momento melhor para você.';
+ if(temp==='hot'&&isOpenLead(c))text+=' Se preferir, posso resolver tudo de forma bem objetiva por aqui.';
+ return intro+text;
+}
+function copyText(textValue){
+ var value=String(textValue||'');
+ if(navigator.clipboard&&navigator.clipboard.writeText)return navigator.clipboard.writeText(value);
+ var ta=document.createElement('textarea');ta.value=value;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();return Promise.resolve();
 }
 function clearPipelineDragState(){
  if(!app)return;
@@ -213,33 +304,22 @@ function moveClientToStage(clientId,targetStage,source){
  if(!client||!PIPELINE_STAGES.some(function(x){return x.id===targetStage}))return Promise.resolve(false);
  var oldStage=normalizeStage(client);
  if(oldStage===targetStage)return Promise.resolve(false);
- if(targetStage==='won'){
-   openSaleFromClient(client);
-   return Promise.resolve(true);
- }
+ if(targetStage==='won'){openSaleFromClient(client);return Promise.resolve(true)}
+ if(targetStage==='lost'){openModal('loss',client);return Promise.resolve(true)}
  var backup={
-   stage:client.stage,status:client.status,temperature:client.temperature,
+   stage:client.stage,status:client.status,temperature:client.temperature,probability:client.probability,
    nextAction:client.nextAction,nextContact:client.nextContact,nextContactTime:client.nextContactTime,
+   stageEnteredAt:client.stageEnteredAt,updatedAt:client.updatedAt,archivedAt:client.archivedAt,
    history:Array.isArray(client.history)?client.history.slice():[]
  };
- client.stage=targetStage;
- client.status=stageStatus(targetStage);
+ client.stage=targetStage;client.status=stageStatus(targetStage);client.probability=defaultProbability(targetStage);
+ client.stageEnteredAt=nowIso();client.updatedAt=nowIso();client.archivedAt='';
  if(targetStage==='proposal'||targetStage==='negotiation'||targetStage==='closing')client.temperature='hot';
- if(targetStage==='won'||targetStage==='lost'){
-   client.nextAction='';client.nextContact='';client.nextContactTime='';
- }
- addClientHistory(client,'Pipeline: '+stageMeta(oldStage).label+' → '+stageMeta(targetStage).label+(source==='drag'?' · movido por arrastar':''));
+ addClientHistory(client,'Pipeline: '+stageMeta(oldStage).label+' → '+stageMeta(targetStage).label+(source==='drag'?' · movido por arrastar':''),'stage');
  renderClients();
  return save().then(function(ok){
-   if(ok){
-     toast('Lead movido para '+stageMeta(targetStage).label+'.');
-     return true;
-   }
-   client.stage=backup.stage;client.status=backup.status;client.temperature=backup.temperature;
-   client.nextAction=backup.nextAction;client.nextContact=backup.nextContact;client.nextContactTime=backup.nextContactTime;
-   client.history=backup.history;
-   renderClients();
-   return false;
+   if(ok){toast('Lead movido para '+stageMeta(targetStage).label+'.');return true}
+   Object.keys(backup).forEach(function(k){client[k]=backup[k]});renderClients();return false;
  });
 }
 function nextStageId(stage){
@@ -265,10 +345,14 @@ function normalize(){
  if(!Array.isArray(data.sales))data.sales=[];
  if(!Array.isArray(data.clients))data.clients=[];
  data.clients.forEach(function(c){
-   c.stage=normalizeStage(c);c.temperature=normalizeTemp(c);
-   c.origin=String(c.origin||'');c.nextAction=String(c.nextAction||'');
-   c.nextContact=String(c.nextContact||'');c.nextContactTime=String(c.nextContactTime||'');
-   c.lastContact=String(c.lastContact||'');if(!Array.isArray(c.history))c.history=[];
+   c.stage=normalizeStage(c);c.temperature=normalizeTemp(c);c.probability=normalizeProbability(c);
+   c.origin=String(c.origin||'');c.lossReason=String(c.lossReason||'');c.nextAction=String(c.nextAction||'');
+   c.nextContact=String(c.nextContact||'');c.nextContactTime=String(c.nextContactTime||'');c.lastContact=String(c.lastContact||'');
+   if(!Array.isArray(c.history))c.history=[];
+   if(!c.createdAt)c.createdAt=(c.history.length&&c.history[c.history.length-1].date)||nowIso();
+   if(!c.stageEnteredAt)c.stageEnteredAt=c.createdAt;
+   if(!c.updatedAt)c.updatedAt=c.createdAt;
+   if((c.stage==='won'||c.stage==='lost')&&!c.archivedAt)c.archivedAt=c.updatedAt||nowIso();
    c.status=stageStatus(c.stage);
  });
  data.sales.forEach(function(s){
@@ -287,7 +371,15 @@ function filteredClients(){
  return data.clients.slice().filter(function(c){
    if(clientStageFilter&&normalizeStage(c)!==clientStageFilter)return false;
    if(clientTempFilter&&normalizeTemp(c)!==clientTempFilter)return false;
-   if(q){var hay=[c.name,c.phone,c.product,c.origin,c.nextAction,c.note,stageMeta(normalizeStage(c)).label].join(' ').toLocaleLowerCase('pt-BR');if(!hay.includes(q))return false}
+   if(pipelinePriorityOnly&&isOpenLead(c)){
+     var s=normalizeStage(c),a=actionState(c),priority=a==='overdue'||a==='today'||normalizeTemp(c)==='hot'||s==='negotiation'||s==='closing';
+     if(!priority)return false;
+   }
+   if(q){
+     var history=(c.history||[]).map(function(h){return h&&h.text||''}).join(' ');
+     var hay=[c.name,c.phone,c.product,c.origin,c.nextAction,c.note,c.lossReason,stageMeta(normalizeStage(c)).label,history].join(' ').toLocaleLowerCase('pt-BR');
+     if(!hay.includes(q))return false;
+   }
    return true;
  }).sort(function(a,b){
    var ao=isOpenLead(a),bo=isOpenLead(b);if(ao!==bo)return ao?-1:1;
@@ -821,7 +913,7 @@ function installNav(){
 async function boot(){
  try{var r=await api('/api/session');if(r.role!=='gestor')return}catch(e){return}
  document.querySelectorAll('link[href*="me-dashboard-20261118.css"]').forEach(function(el){el.remove()});
- var link=document.createElement('link');link.rel='stylesheet';link.href='/me-dashboard-v7-20261118.css?v=16-dragdrop-final-20261202';document.head.appendChild(link);
+ var link=document.createElement('link');link.rel='stylesheet';link.href='/me-dashboard-v7-20261118.css?v=20-pipeline-crm-v2';document.head.appendChild(link);
  build();installNav();setInterval(installNav,1800);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
