@@ -694,9 +694,19 @@ function openModal(type,item){
    '<div class="gm-me-field full"><label>Observação</label><textarea class="gm-me-textarea" name="note" placeholder="Informações importantes da venda">'+esc(item.note||'')+'</textarea></div>'+
    '</div><div class="gm-me-modal-actions"><button type="button" class="gm-me-btn ghost" data-close-modal>Cancelar</button><button type="submit" class="gm-me-btn primary">Salvar venda</button></div></form>';
   setTimeout(function(){var form=document.getElementById('gmMeForm');renderSaleCommissionPreview(form)},0);
+ }else if(type==='loss'){
+  item=item||{};title.textContent='Registrar perda';
+  body.innerHTML='<form id="gmMeForm" data-type="loss" data-id="'+esc(item.id||'')+'">'+
+   '<div class="gm-me-loss-box"><small>ENCERRAR OPORTUNIDADE</small><h4>'+esc(item.name||'Lead')+'</h4><p>Registrar o motivo ajuda a entender onde as oportunidades estão sendo perdidas.</p></div>'+
+   '<div class="gm-me-form-grid"><div class="gm-me-field full"><label>Motivo da perda</label><select class="gm-me-select" name="lossReason" required>'+lossReasonOptions(item.lossReason||'')+'</select></div>'+
+   '<div class="gm-me-field full"><label>Observação final</label><textarea class="gm-me-textarea" name="lossNote" placeholder="Contexto opcional sobre a perda"></textarea></div></div>'+
+   '<div class="gm-me-modal-actions"><button type="button" class="gm-me-btn ghost" data-close-modal>Cancelar</button><button type="submit" class="gm-me-btn danger">Mover para Perdido</button></div></form>';
  }else{
-  item=item||{};title.textContent=item.id?'Editar lead':'Novo lead';
-  var selectedStage=normalizeStage(item),selectedTemp=normalizeTemp(item);
+  item=item||{};title.textContent=item.id?'Lead · '+(item.name||'Editar'):'Novo lead';
+  var selectedStage=normalizeStage(item),selectedTemp=normalizeTemp(item),prob=normalizeProbability(item);
+  var historyHtml=item.id?'<div class="gm-me-client-timeline"><div class="gm-me-client-timeline-head"><div><small>HISTÓRICO</small><h4>Timeline do relacionamento</h4></div><span>'+((item.history||[]).length)+' registros</span></div>'+
+   ((item.history||[]).length?(item.history||[]).slice(0,20).map(function(h){var d=String(h.date||'');return '<div class="gm-me-timeline-item"><i></i><div><b>'+esc(h.text||'Atividade')+'</b><span>'+esc(d?new Date(d).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}):'')+'</span></div></div>'}).join(''):'<div class="gm-me-timeline-empty">Ainda não há atividades registradas.</div>')+'</div>':'';
+  var suggestion=item.id?followupSuggestion(item):'';
   body.innerHTML='<form id="gmMeForm" data-type="client" data-id="'+esc(item.id||'')+'"><div class="gm-me-form-grid">'+
    '<div class="gm-me-field"><label>Nome</label><input class="gm-me-input" name="name" required value="'+esc(item.name||'')+'"></div>'+
    '<div class="gm-me-field"><label>Telefone / WhatsApp</label><input class="gm-me-input" name="phone" placeholder="(11) 99999-9999" value="'+esc(item.phone||'')+'"></div>'+
@@ -704,13 +714,18 @@ function openModal(type,item){
    '<div class="gm-me-field"><label>Crédito / potencial</label><input class="gm-me-input" name="credit" type="text" inputmode="numeric" autocomplete="off" data-brl-money placeholder="500.000,00" value="'+esc(moneyInput(item.credit))+'"></div>'+
    '<div class="gm-me-field"><label>Etapa do pipeline</label><select class="gm-me-select" name="stage">'+stageOptions(selectedStage)+'</select></div>'+
    '<div class="gm-me-field"><label>Temperatura</label><select class="gm-me-select" name="temperature">'+tempOptions(selectedTemp)+'</select></div>'+
-   '<div class="gm-me-field"><label>Origem do lead</label><input class="gm-me-input" name="origin" placeholder="Indicação, Instagram, ligação..." value="'+esc(item.origin||'')+'"></div>'+
+   '<div class="gm-me-field"><label>Chance de fechamento</label><select class="gm-me-select" name="probability">'+probabilityOptions(prob)+'</select></div>'+
+   '<div class="gm-me-field"><label>Origem do lead</label><input class="gm-me-input" name="origin" list="gmMeOriginList" placeholder="Indicação, Instagram, prospecção..." value="'+esc(item.origin||'')+'"><datalist id="gmMeOriginList"><option>Indicação</option><option>Instagram</option><option>Prospecção</option><option>Cliente antigo</option><option>Networking</option><option>Evento</option><option>WhatsApp</option><option>Outro</option></datalist></div>'+
    '<div class="gm-me-field"><label>Último contato</label><input class="gm-me-input" name="lastContact" type="date" value="'+esc(item.lastContact||'')+'"></div>'+
+   '<div class="gm-me-field"><label>Motivo da perda</label><select class="gm-me-select" name="lossReason">'+lossReasonOptions(item.lossReason||'')+'</select></div>'+
    '<div class="gm-me-field full"><label>Próxima ação</label><input class="gm-me-input" name="nextAction" placeholder="Ex.: ligar, cobrar retorno, enviar simulação..." value="'+esc(item.nextAction||'')+'"></div>'+
    '<div class="gm-me-field"><label>Data do próximo contato</label><input class="gm-me-input" name="nextContact" type="date" value="'+esc(item.nextContact||'')+'"></div>'+
    '<div class="gm-me-field"><label>Horário</label><input class="gm-me-input" name="nextContactTime" type="time" value="'+esc(item.nextContactTime||'')+'"></div>'+
+   '<div class="gm-me-field full"><div class="gm-me-quick-actions"><small>ATALHOS DE FOLLOW-UP</small><div><button type="button" class="gm-me-chip-btn" data-form-quick="today">Ligar hoje</button><button type="button" class="gm-me-chip-btn" data-form-quick="tomorrow">Cobrar amanhã</button><button type="button" class="gm-me-chip-btn" data-form-quick="simulation">Enviar simulação</button><button type="button" class="gm-me-chip-btn" data-form-quick="friday">Retornar sexta</button></div></div></div>'+
    '<div class="gm-me-field full"><label>Observação</label><textarea class="gm-me-textarea" name="note" placeholder="O que foi conversado, objeções, contexto e próximos passos...">'+esc(item.note||'')+'</textarea></div>'+
-   '</div><div class="gm-me-modal-actions"><button type="button" class="gm-me-btn ghost" data-close-modal>Cancelar</button><button type="submit" class="gm-me-btn primary">Salvar lead</button></div></form>';
+   (item.id?'<div class="gm-me-field full"><div class="gm-me-followup-assistant"><div><small>ASSISTENTE DE FOLLOW-UP</small><strong>Sugestão pronta com base neste lead</strong><p>'+esc(suggestion)+'</p></div><button type="button" class="gm-me-btn ghost" data-copy-followup="'+esc(item.id)+'">Copiar mensagem</button></div></div>':'')+
+   '</div>'+historyHtml+'<div class="gm-me-modal-actions"><button type="button" class="gm-me-btn ghost" data-close-modal>Cancelar</button><button type="submit" class="gm-me-btn primary">Salvar lead</button></div></form>';
+
  }
  modal.classList.add('open');
  setTimeout(function(){
@@ -728,15 +743,43 @@ function submitForm(form){
   if(editId)data.sales=data.sales.map(function(x){return x.id===editId?Object.assign({},x,obj):x});else data.sales.push(obj);
   if(!editId&&pendingClientConversionId){
     var lead=data.clients.find(function(x){return x.id===pendingClientConversionId});
-    if(lead){lead.stage='won';lead.status='Cliente ativo';lead.lastContact=today();lead.nextAction='';lead.nextContact='';lead.nextContactTime='';addClientHistory(lead,'Venda fechada e convertida para Minhas Vendas.')}
+    if(lead){
+      lead.stage='won';lead.status='Cliente ativo';lead.probability=100;lead.lastContact=today();lead.nextAction='';lead.nextContact='';lead.nextContactTime='';
+      lead.stageEnteredAt=nowIso();lead.updatedAt=nowIso();lead.archivedAt=nowIso();
+      addClientHistory(lead,'Venda fechada e convertida para Minhas Vendas.','won');
+    }
     pendingClientConversionId='';
   }
+ }else if(type==='loss'){
+  var lost=data.clients.find(function(x){return x.id===editId});
+  if(!lost){toast('Lead não encontrado.',true);return}
+  if(!obj.lossReason){toast('Escolha o motivo da perda.',true);return}
+  var oldStage=normalizeStage(lost);
+  lost.stage='lost';lost.status='Perdido';lost.probability=0;lost.lossReason=String(obj.lossReason||'');
+  lost.nextAction='';lost.nextContact='';lost.nextContactTime='';lost.stageEnteredAt=nowIso();lost.updatedAt=nowIso();lost.archivedAt=nowIso();
+  addClientHistory(lost,'Oportunidade perdida · '+lost.lossReason+(obj.lossNote?' · '+obj.lossNote:''),'lost');
+  closeModal();save().then(function(ok){if(ok)toast('Lead arquivado como perdido.')});return;
  }else{
-  obj.id=editId||id();obj.credit=Math.max(0,moneyNum(obj.credit));obj.stage=normalizeStage(obj);obj.temperature=normalizeTemp(obj);obj.status=stageStatus(obj.stage);
-  obj.origin=String(obj.origin||'');obj.nextAction=String(obj.nextAction||'');obj.nextContact=String(obj.nextContact||'');obj.nextContactTime=String(obj.nextContactTime||'');obj.lastContact=String(obj.lastContact||'');
-  var current=data.clients.find(function(x){return x.id===editId});
-  if(current){obj.history=Array.isArray(current.history)?current.history.slice():[];if(normalizeStage(current)!==obj.stage)addClientHistory(obj,'Etapa alterada de '+stageMeta(normalizeStage(current)).label+' para '+stageMeta(obj.stage).label);data.clients=data.clients.map(function(x){return x.id===editId?Object.assign({},x,obj):x})}
-  else{obj.history=[];addClientHistory(obj,'Lead criado no pipeline em '+stageMeta(obj.stage).label);data.clients.push(obj)}
+  obj.id=editId||id();obj.credit=Math.max(0,moneyNum(obj.credit));obj.stage=normalizeStage(obj);obj.temperature=normalizeTemp(obj);obj.probability=Math.max(0,Math.min(100,Math.round(num(obj.probability)||defaultProbability(obj.stage))));obj.status=stageStatus(obj.stage);
+  obj.origin=String(obj.origin||'');obj.lossReason=String(obj.lossReason||'');obj.nextAction=String(obj.nextAction||'');obj.nextContact=String(obj.nextContact||'');obj.nextContactTime=String(obj.nextContactTime||'');obj.lastContact=String(obj.lastContact||'');
+  var current=data.clients.find(function(x){return x.id===editId}),now=nowIso();
+  if(obj.stage==='lost'&&!obj.lossReason){toast('Escolha o motivo da perda.',true);return}
+  if(current){
+    obj.history=Array.isArray(current.history)?current.history.slice():[];
+    obj.createdAt=current.createdAt||now;
+    obj.stageEnteredAt=current.stageEnteredAt||obj.createdAt;
+    obj.archivedAt=current.archivedAt||'';
+    if(normalizeStage(current)!==obj.stage){
+      obj.stageEnteredAt=now;obj.probability=defaultProbability(obj.stage);
+      addClientHistory(obj,'Etapa alterada de '+stageMeta(normalizeStage(current)).label+' para '+stageMeta(obj.stage).label,'stage');
+    }
+    if(obj.stage==='won'||obj.stage==='lost')obj.archivedAt=obj.archivedAt||now;else obj.archivedAt='';
+    obj.updatedAt=now;
+    data.clients=data.clients.map(function(x){return x.id===editId?Object.assign({},x,obj):x});
+  }else{
+    obj.history=[];obj.createdAt=now;obj.stageEnteredAt=now;obj.updatedAt=now;obj.archivedAt=(obj.stage==='won'||obj.stage==='lost')?now:'';
+    addClientHistory(obj,'Lead criado no pipeline em '+stageMeta(obj.stage).label,'created');data.clients.push(obj);
+  }
  }
  closeModal();save().then(function(ok){if(ok)toast(type==='sale'?'Venda salva.':'Lead salvo.')});
 }
