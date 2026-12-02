@@ -21,15 +21,16 @@ function moneyInput(v){
 }
 function bindMoneyField(input){
  if(!input)return;
- input.addEventListener('focus',function(){try{this.select()}catch(_){ }});
  input.addEventListener('input',function(){
-  var raw=String(this.value||''),integerPart=raw.split(',')[0].replace(/\D/g,'');
-  if(!integerPart){this.value='';return}
-  var n=Number(integerPart);if(!Number.isFinite(n))return;
-  this.value=n.toLocaleString('pt-BR')+',00';
-  var p=this.value.indexOf(',');try{this.setSelectionRange(p,p)}catch(_){ }
+  var value=String(this.value||'').replace(/[^0-9.,]/g,'');
+  var comma=value.indexOf(',');
+  if(comma>=0)value=value.slice(0,comma+1)+value.slice(comma+1).replace(/,/g,'').slice(0,2);
+  this.value=value;
  });
- input.addEventListener('blur',function(){var n=moneyNum(this.value);this.value=n?brl2.format(n).replace(/^R\$\s?/,''):''});
+ input.addEventListener('blur',function(){
+  var n=moneyNum(this.value);
+  this.value=n?brl2.format(n).replace(/^R\$\s?/,''):'';
+ });
 }
 function id(){return 'me-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8)}
 function monthOf(d){return String(d||'').slice(0,7)}
