@@ -609,3 +609,19 @@
 #gmMeView-clients .gm-me-client-row:hover{background:rgba(216,176,98,.025)}
 @media(max-width:1100px){.gm-me-pipeline-hero{align-items:flex-start}.gm-me-pipeline-kpis>span{min-height:76px}.gm-me-pipeline-board{min-width:2240px}.gm-me-task{grid-template-columns:78px 62px minmax(0,1fr) auto}}
 @media(max-width:700px){.gm-me-pipeline-hero{padding:18px;flex-direction:column;align-items:stretch}.gm-me-pipeline-hero h2{font-size:23px}.gm-me-new-lead-btn{width:100%}.gm-me-pipeline-kpis>span{min-height:72px}.gm-me-pipeline-board-head{align-items:flex-start;flex-direction:column}.gm-me-pipeline-legend{gap:9px}.gm-me-pipeline-board{grid-template-columns:repeat(8,minmax(272px,1fr));min-width:2260px}.gm-me-task{grid-template-columns:75px minmax(0,1fr)}.gm-me-task-status{grid-column:1}.gm-me-task-time{grid-column:1}.gm-me-task-main{grid-column:2;grid-row:1/3}.gm-me-task-actions{grid-column:2}.gm-me-lead-buttons{grid-template-columns:1fr 1fr}}
+
+/* GM_ME_PIPELINE_DRAG_DROP_20261202 */
+.gm-me-lead-card[draggable="true"]{cursor:grab;user-select:none;-webkit-user-select:none}
+.gm-me-lead-card[draggable="true"]:active{cursor:grabbing}
+.gm-me-drag-handle{display:grid;place-items:center;width:16px;height:31px;flex:0 0 16px;margin-right:-2px;color:#5f575c;font-size:13px;line-height:1;letter-spacing:-2px;cursor:grab;transition:color .18s ease,transform .18s ease}
+.gm-me-lead-card:hover .gm-me-drag-handle{color:#9e8255;transform:scale(1.04)}
+.gm-me-lead-card.is-dragging{opacity:.28;transform:scale(.975)!important;border-style:dashed;box-shadow:none!important}
+.gm-me-pipe-col.is-drop-target{transform:translateY(-3px);border-color:color-mix(in srgb,var(--stage-accent) 68%, rgba(255,255,255,.14));box-shadow:0 18px 48px color-mix(in srgb,var(--stage-accent) 12%, transparent),inset 0 0 0 1px color-mix(in srgb,var(--stage-accent) 22%, transparent)}
+.gm-me-pipe-col.is-drop-target .gm-me-pipe-list{background:linear-gradient(180deg,color-mix(in srgb,var(--stage-accent) 5%, transparent),transparent 42%)}
+.gm-me-pipe-col.is-drop-target .gm-me-pipe-accent{height:3px;opacity:1;box-shadow:0 0 18px color-mix(in srgb,var(--stage-accent) 28%, transparent)}
+.gm-me-pipe-col.is-drop-target .gm-me-pipe-head{background:linear-gradient(180deg,color-mix(in srgb,var(--stage-accent) 10%, rgba(24,18,21,.98)),rgba(18,14,17,.96))}
+.gm-me-pipe-col.is-drop-target .gm-me-pipe-title>div>span:after{content:"  ·  SOLTE AQUI";color:var(--stage-accent);font-size:7px;font-weight:900;letter-spacing:.08em}
+.is-pipeline-dragging .gm-me-pipe-col:not(.is-drop-target){transition:opacity .18s ease,border-color .18s ease,transform .18s ease;opacity:.88}
+.is-pipeline-dragging .gm-me-pipe-col{cursor:grabbing}
+.gm-me-lead-buttons button,.gm-me-lead-buttons a{cursor:pointer}
+@media(max-width:700px){.gm-me-drag-handle{display:none}.gm-me-lead-card[draggable="true"]{cursor:default}}
