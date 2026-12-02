@@ -4,7 +4,7 @@
 if(window.__gmMeDashboardV7)return;
 window.__gmMeDashboardV7=true;
 
-var app=null,data={sales:[],clients:[],settings:{monthlySalesTarget:5000000,monthlyCommissionTarget:0}},revision=0,period='',active='overview',saving=false,salesQuery='',salesProduct='',salesStatus='',profile={name:'Mateus Menezes',role:'Gestor Comercial',photo:''};
+var app=null,data={sales:[],clients:[],settings:{monthlySalesTarget:5000000,monthlyCommissionTarget:0}},revision=0,period='',active='overview',saving=false,salesQuery='',salesProduct='',salesStatus='',clientsQuery='',clientStageFilter='',clientTempFilter='',pendingClientConversionId='',profile={name:'Mateus Menezes',role:'Gestor Comercial',photo:''};
 var brl=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',minimumFractionDigits:0,maximumFractionDigits:0});
 var brl2=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',minimumFractionDigits:2,maximumFractionDigits:2});
 var fmtDate=new Intl.DateTimeFormat('pt-BR',{timeZone:'UTC'});
@@ -91,12 +91,110 @@ function renderSaleCommissionPreview(form){
 }
 function saleStatusClass(s){s=String(s||'').toLowerCase();if(s.includes('cancel')||s.includes('inad'))return 'bad';if(s.includes('contempl')||s.includes('receb'))return 'ok';return 'warn'}
 function clientStatusClass(s){s=String(s||'').toLowerCase();if(s.includes('cancel')||s.includes('perd'))return 'bad';if(s.includes('contempl')||s.includes('ativo')||s.includes('cliente'))return 'ok';return 'warn'}
+/* GM_ME_CRM_PIPELINE_20261202 */
+var PIPELINE_STAGES=[
+ {id:'new',label:'Novo Lead',short:'Novo'},
+ {id:'contact',label:'Contato feito',short:'Contato'},
+ {id:'meeting',label:'Reunião agendada',short:'Reunião'},
+ {id:'proposal',label:'Proposta enviada',short:'Proposta'},
+ {id:'negotiation',label:'Negociação',short:'Negociação'},
+ {id:'closing',label:'Vai fechar 🔥',short:'Vai fechar'},
+ {id:'won',label:'Fechado ✅',short:'Fechado'},
+ {id:'lost',label:'Perdido',short:'Perdido'}
+];
+var PIPELINE_TEMPS={hot:{label:'Quente',icon:'🔥'},warm:{label:'Morno',icon:'🟡'},nurture:{label:'Nutrição',icon:'🔵'},cold:{label:'Parado',icon:'⚫'}};
+function stageMeta(stageId){return PIPELINE_STAGES.find(function(x){return x.id===stageId})||PIPELINE_STAGES[0]}
+function inferredStage(c){
+ var st=String(c&&c.status||'').toLocaleLowerCase('pt-BR');
+ if(st.includes('perd')||st.includes('cancel'))return 'lost';
+ if(st.includes('cliente ativo')||st.includes('contempl'))return 'won';
+ return 'new';
+}
+function normalizeStage(c){
+ var s=String(c&&c.stage||'');
+ return PIPELINE_STAGES.some(function(x){return x.id===s})?s:inferredStage(c);
+}
+function normalizeTemp(c){
+ var t=String(c&&c.temperature||'');
+ if(PIPELINE_TEMPS[t])return t;
+ var s=normalizeStage(c);
+ if(s==='closing'||s==='negotiation'||s==='proposal')return 'hot';
+ if(s==='new'||s==='contact')return 'warm';
+ if(s==='lost')return 'cold';
+ return 'nurture';
+}
+function isOpenLead(c){var s=normalizeStage(c);return s!=='won'&&s!=='lost'}
+function actionStamp(c){return String(c&&c.nextContact||'')+(c&&c.nextContactTime?'T'+String(c.nextContactTime):'')}
+function actionState(c){
+ if(!isOpenLead(c))return 'closed';
+ var d=String(c&&c.nextContact||'');if(!d)return 'none';
+ var t=today();if(d<t)return 'overdue';if(d===t)return 'today';return 'future';
+}
+function pipelineMetrics(){
+ var rows=data.clients||[],open=rows.filter(isOpenLead),todayN=0,overdue=0,hot=0,potential=0;
+ open.forEach(function(c){
+   potential+=num(c.credit);
+   if(normalizeTemp(c)==='hot')hot++;
+   var a=actionState(c);if(a==='today')todayN++;if(a==='overdue')overdue++;
+ });
+ return {open:open.length,hot:hot,today:todayN,overdue:overdue,potential:potential};
+}
+function priorityClients(){
+ var rank={overdue:0,today:1,future:2,none:3},tempRank={hot:0,warm:1,nurture:2,cold:3};
+ return (data.clients||[]).filter(isOpenLead).slice().sort(function(a,b){
+   var aa=actionState(a),ba=actionState(b);
+   var ar=Object.prototype.hasOwnProperty.call(rank,aa)?rank[aa]:4;
+   var br=Object.prototype.hasOwnProperty.call(rank,ba)?rank[ba]:4;
+   if(ar!==br)return ar-br;
+   var at=actionStamp(a)||'9999',bt=actionStamp(b)||'9999';if(at!==bt)return at.localeCompare(bt);
+   var atp=normalizeTemp(a),btp=normalizeTemp(b);
+   var atr=Object.prototype.hasOwnProperty.call(tempRank,atp)?tempRank[atp]:4;
+   var btr=Object.prototype.hasOwnProperty.call(tempRank,btp)?tempRank[btp]:4;
+   if(atr!==btr)return atr-btr;
+   return num(b.credit)-num(a.credit);
+ });
+}
+function stageStatus(stage){if(stage==='won')return 'Cliente ativo';if(stage==='lost')return 'Perdido';return 'Em acompanhamento'}
+function stageOptions(selected){
+ return PIPELINE_STAGES.map(function(x){return '<option value="'+x.id+'" '+(x.id===selected?'selected':'')+'>'+esc(x.label)+'</option>'}).join('');
+}
+function tempOptions(selected){
+ return Object.keys(PIPELINE_TEMPS).map(function(k){var x=PIPELINE_TEMPS[k];return '<option value="'+k+'" '+(k===selected?'selected':'')+'>'+x.icon+' '+esc(x.label)+'</option>'}).join('');
+}
+function addClientHistory(c,text){
+ if(!Array.isArray(c.history))c.history=[];
+ c.history.unshift({date:new Date().toISOString(),text:String(text||'')});
+ c.history=c.history.slice(0,30);
+}
+function nextStageId(stage){
+ var i=PIPELINE_STAGES.findIndex(function(x){return x.id===stage});
+ if(i<0)return 'contact';
+ if(stage==='won'||stage==='lost'||stage==='closing')return stage;
+ return PIPELINE_STAGES[Math.min(i+1,5)].id;
+}
+function openSaleFromClient(c){
+ if(!c)return;
+ if(String(c.product||'')==='Serviços'){
+   c.stage='won';c.status='Cliente ativo';c.lastContact=today();c.nextAction='';c.nextContact='';c.nextContactTime='';
+   addClientHistory(c,'Lead marcado como fechado. Venda de Serviços deve ser lançada na modalidade Serviços do dashboard.');
+   return save().then(function(ok){if(ok)toast('Lead fechado. Lance a venda na modalidade Serviços do dashboard.')});
+ }
+ pendingClientConversionId=c.id;
+ openModal('sale',{clientName:c.name||'',product:c.product==='Motors'?'Motors':'Lar',credit:num(c.credit),qty:1,status:'Ativa',note:'Convertido do pipeline pessoal'+(c.note?' · '+c.note:'')});
+}
 function toast(msg,isError){var e=document.getElementById('gmMeToast');if(!e)return;e.textContent=msg;e.classList.toggle('error',!!isError);e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(function(){e.classList.remove('show')},3200)}
 function setLoading(v){if(app)app.classList.toggle('gm-me-loading',!!v)}
 function api(url,opt){opt=opt||{};opt.credentials='same-origin';opt.cache='no-store';opt.headers=Object.assign({'content-type':'application/json'},opt.headers||{});return fetch(url,opt).then(async function(r){var b={};try{b=await r.json()}catch(e){}if(!r.ok)throw new Error(b.error||'Não foi possível concluir a operação.');return b})}
 function normalize(){
  if(!Array.isArray(data.sales))data.sales=[];
  if(!Array.isArray(data.clients))data.clients=[];
+ data.clients.forEach(function(c){
+   c.stage=normalizeStage(c);c.temperature=normalizeTemp(c);
+   c.origin=String(c.origin||'');c.nextAction=String(c.nextAction||'');
+   c.nextContact=String(c.nextContact||'');c.nextContactTime=String(c.nextContactTime||'');
+   c.lastContact=String(c.lastContact||'');if(!Array.isArray(c.history))c.history=[];
+   c.status=stageStatus(c.stage);
+ });
  data.sales.forEach(function(s){
    s.condition=s.condition||defaultCondition(s.product);
    var cfg=conditionConfig(s.condition);
@@ -108,7 +206,19 @@ function normalize(){
  if(!Number.isFinite(Number(data.settings.monthlyCommissionTarget)))data.settings.monthlyCommissionTarget=0;
 }
 function filteredSales(){return data.sales.filter(function(s){return !period||monthOf(s.date)===period}).sort(function(a,b){return String(b.date||'').localeCompare(String(a.date||''))})}
-function filteredClients(){return data.clients.slice().sort(function(a,b){return String(a.name||'').localeCompare(String(b.name||''),'pt-BR')})}
+function filteredClients(){
+ var q=String(clientsQuery||'').trim().toLocaleLowerCase('pt-BR');
+ return data.clients.slice().filter(function(c){
+   if(clientStageFilter&&normalizeStage(c)!==clientStageFilter)return false;
+   if(clientTempFilter&&normalizeTemp(c)!==clientTempFilter)return false;
+   if(q){var hay=[c.name,c.phone,c.product,c.origin,c.nextAction,c.note,stageMeta(normalizeStage(c)).label].join(' ').toLocaleLowerCase('pt-BR');if(!hay.includes(q))return false}
+   return true;
+ }).sort(function(a,b){
+   var ao=isOpenLead(a),bo=isOpenLead(b);if(ao!==bo)return ao?-1:1;
+   var as=actionStamp(a)||'9999',bs=actionStamp(b)||'9999';if(as!==bs)return as.localeCompare(bs);
+   return String(a.name||'').localeCompare(String(b.name||''),'pt-BR');
+ });
+}
 function save(){
  if(saving)return Promise.resolve(false);
  saving=true;setLoading(true);
@@ -169,8 +279,8 @@ function commissionCashflow(){
 function clientActions(){
  var t=today(),td=new Date(t+'T00:00:00'),week=new Date(td);week.setDate(week.getDate()+7);var weekKey=week.toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
  var overdue=0,todayCount=0,next7=0,noDate=0;
- data.clients.forEach(function(x){var d=String(x.nextContact||'');if(!d){noDate++;return}if(d<t)overdue++;else if(d===t)todayCount++;else if(d<=weekKey)next7++});
- return {overdue:overdue,today:todayCount,next7:next7,noDate:noDate,total:data.clients.length};
+ data.clients.filter(isOpenLead).forEach(function(x){var d=String(x.nextContact||'');if(!d){noDate++;return}if(d<t)overdue++;else if(d===t)todayCount++;else if(d<=weekKey)next7++});
+ return {overdue:overdue,today:todayCount,next7:next7,noDate:noDate,total:data.clients.filter(isOpenLead).length};
 }
 function visibleSales(){
  var q=String(salesQuery||'').trim().toLocaleLowerCase('pt-BR');
@@ -247,13 +357,10 @@ function renderOverview(){
  if(cashStats)cashStats.innerHTML='<span><b>'+esc(brl2.format(cash.thisGross))+'</b> este mês</span><span><b>'+esc(brl2.format(cash.nextGross))+'</b> próximo mês</span><span><b>'+esc(brl2.format(cash.y12))+'</b> 12 meses</span>';
 
  var next=document.getElementById('gmMeNextActions');
- if(next)next.innerHTML=[
-   ['Atrasados',actions.overdue,'follow-ups'],
-   ['Hoje',actions.today,'contatos'],
-   ['Próximos 7 dias',actions.next7,'agendados'],
-   ['Sem próxima data',actions.noDate,'clientes']
- ].map(function(x,i){return '<button type="button" class="gm-me-action-row '+(i===0&&x[1]?'urgent':'')+'" data-open-tab="clients"><span>'+esc(x[0])+'<small>'+esc(x[2])+'</small></span><b>'+x[1]+'</b></button>'}).join('');
-
+ if(next){
+   var pr=priorityClients().slice(0,5);
+   next.innerHTML=[['Atrasados',actions.overdue,'follow-ups'],['Hoje',actions.today,'contatos'],['Próximos 7 dias',actions.next7,'agendados'],['Sem próxima data',actions.noDate,'leads']].map(function(x,i){return '<button type="button" class="gm-me-action-row '+(i===0&&x[1]?'urgent':'')+'" data-open-tab="clients"><span>'+esc(x[0])+'<small>'+esc(x[2])+'</small></span><b>'+x[1]+'</b></button>'}).join('')+(pr.length?'<div class="gm-me-overview-tasks">'+pr.map(function(c){var a=actionState(c);return '<button type="button" class="gm-me-overview-task '+a+'" data-edit-client="'+esc(c.id)+'"><span><strong>'+esc(c.name||'Lead')+'</strong><small>'+esc(c.nextAction||'Definir próxima ação')+'</small></span><b>'+esc(c.nextContact?dateLabel(c.nextContact)+(c.nextContactTime?' · '+c.nextContactTime:''):'SEM DATA')+'</b></button>'}).join('')+'</div>':'');
+ }
  var recent=filteredSales().slice(0,6);
  document.getElementById('gmMeRecent').innerHTML=recent.length?recent.map(function(s){return '<div class="gm-me-list-row"><div><strong>'+esc(s.clientName||'Venda própria')+'</strong><small>'+esc(dateLabel(s.date))+' · '+esc(s.product||'Produto')+'</small></div><b>'+esc(brl.format(num(s.credit)))+'</b></div>'}).join(''):'<div class="gm-me-empty">Nenhuma venda registrada neste período.</div>';
  var record=document.getElementById('gmMeRecord');
@@ -302,22 +409,34 @@ function renderSales(){
  }).join(''):'<tr><td colspan="9"><div class="gm-me-empty">Nenhuma venda encontrada com esses filtros.</div></td></tr>';
 }
 function renderClients(){
- var rows=filteredClients(),actions=clientActions(),potential=rows.reduce(function(a,x){return a+num(x.credit)},0);
+ var rows=filteredClients(),m=pipelineMetrics();
  var summary=document.getElementById('gmMeClientsSummary');
- if(summary)summary.innerHTML='<span><small>CLIENTES</small><b>'+rows.length+'</b></span><span><small>POTENCIAL</small><b>'+esc(brl.format(potential))+'</b></span><span class="'+(actions.overdue?'urgent':'')+'"><small>FOLLOW-UPS ATRASADOS</small><b>'+actions.overdue+'</b></span><span><small>PRÓXIMOS 7 DIAS</small><b>'+actions.next7+'</b></span>';
- document.getElementById('gmMeClientsBody').innerHTML=rows.length?rows.map(function(c){
-  var phone=String(c.phone||'').replace(/\D/g,'');
-  return '<tr>'+
-   '<td><strong>'+esc(c.name||'Cliente')+'</strong></td>'+
-   '<td>'+esc(c.phone||'—')+'</td>'+
-   '<td>'+esc(c.product||'—')+'</td>'+
-   '<td class="money">'+esc(brl2.format(num(c.credit)))+'</td>'+
-   '<td><span class="gm-me-chip '+clientStatusClass(c.status)+'">'+esc(c.status||'Em acompanhamento')+'</span></td>'+
-   '<td>'+esc(dateLabel(c.nextContact))+'</td>'+
-   '<td class="muted">'+esc(c.note||'—')+'</td>'+
-   '<td><div class="gm-me-actions">'+(phone?'<button class="gm-me-icon-btn" data-whatsapp="'+esc(phone)+'">WhatsApp</button>':'')+'<button class="gm-me-icon-btn" data-edit-client="'+esc(c.id)+'">Editar</button><button class="gm-me-icon-btn" data-del-client="'+esc(c.id)+'">Excluir</button></div></td>'+
-  '</tr>';
- }).join(''):'<tr><td colspan="8"><div class="gm-me-empty">Sua carteira pessoal ainda está vazia.</div></td></tr>';
+ if(summary)summary.innerHTML='<span><small>EM NEGOCIAÇÃO</small><b>'+m.open+'</b></span><span><small>LEADS QUENTES</small><b>'+m.hot+'</b></span><span class="'+(m.today?'attention':'')+'"><small>FOLLOW-UPS HOJE</small><b>'+m.today+'</b></span><span class="'+(m.overdue?'urgent':'')+'"><small>ATRASADOS</small><b>'+m.overdue+'</b></span><span><small>PIPELINE POTENCIAL</small><b>'+esc(brl.format(m.potential))+'</b></span>';
+
+ var board=document.getElementById('gmMePipelineBoard');
+ if(board)board.innerHTML=PIPELINE_STAGES.map(function(stage){
+   var stageRows=data.clients.filter(function(c){return normalizeStage(c)===stage.id}).sort(function(a,b){return num(b.credit)-num(a.credit)});
+   var total=stageRows.reduce(function(a,c){return a+num(c.credit)},0);
+   return '<section class="gm-me-pipe-col" data-stage="'+stage.id+'"><div class="gm-me-pipe-head"><div><span>'+esc(stage.label)+'</span><small>'+stageRows.length+' lead'+(stageRows.length===1?'':'s')+'</small></div><b>'+esc(brl.format(total))+'</b></div><div class="gm-me-pipe-list">'+
+   (stageRows.length?stageRows.map(function(c){
+     var temp=PIPELINE_TEMPS[normalizeTemp(c)],a=actionState(c),phone=String(c.phone||'').replace(/\D/g,'');
+     return '<article class="gm-me-lead-card '+a+'"><div class="gm-me-lead-top"><div><span class="gm-me-temp '+normalizeTemp(c)+'">'+temp.icon+' '+esc(temp.label)+'</span><h4>'+esc(c.name||'Lead')+'</h4></div><b>'+esc(brl.format(num(c.credit)))+'</b></div><div class="gm-me-lead-meta"><span>'+esc(c.product||'Modalidade não definida')+'</span>'+(c.origin?'<span>Origem: '+esc(c.origin)+'</span>':'')+'</div><div class="gm-me-lead-action '+a+'"><small>PRÓXIMA AÇÃO</small><strong>'+esc(c.nextAction||'Definir próxima ação')+'</strong><span>'+esc(c.nextContact?dateLabel(c.nextContact)+(c.nextContactTime?' · '+c.nextContactTime:''):'Sem data marcada')+'</span></div><div class="gm-me-lead-buttons">'+
+     (phone?'<button type="button" class="gm-me-icon-btn" data-whatsapp="'+esc(phone)+'">WhatsApp</button>':'')+
+     (isOpenLead(c)?'<button type="button" class="gm-me-icon-btn" data-mark-contacted="'+esc(c.id)+'">Contatei</button>':'')+
+     (isOpenLead(c)&&stage.id!=='closing'?'<button type="button" class="gm-me-icon-btn" data-advance-client="'+esc(c.id)+'">Avançar</button>':'')+
+     ((stage.id==='closing'||stage.id==='negotiation'||stage.id==='proposal')?'<button type="button" class="gm-me-icon-btn gm-me-close-sale" data-convert-client="'+esc(c.id)+'">Fechar venda</button>':'')+
+     '<button type="button" class="gm-me-icon-btn" data-edit-client="'+esc(c.id)+'">Editar</button></div></article>';
+   }).join(''):'<div class="gm-me-pipe-empty">Nenhum lead nesta etapa.</div>')+'</div></section>';
+ }).join('');
+
+ var tasks=document.getElementById('gmMeTodayTasks');
+ if(tasks){var pRows=priorityClients().slice(0,12);tasks.innerHTML=pRows.length?pRows.map(function(c){var a=actionState(c),temp=PIPELINE_TEMPS[normalizeTemp(c)];return '<div class="gm-me-task '+a+'"><div class="gm-me-task-time"><b>'+(c.nextContactTime?esc(c.nextContactTime):a==='today'?'HOJE':a==='overdue'?'ATRASADO':'—')+'</b><small>'+esc(c.nextContact?dateLabel(c.nextContact):'sem data')+'</small></div><div class="gm-me-task-main"><strong>'+esc(c.name||'Lead')+'</strong><span>'+esc(c.nextAction||'Definir próxima ação')+' · '+temp.icon+' '+esc(stageMeta(normalizeStage(c)).label)+'</span></div><div class="gm-me-task-actions"><button type="button" class="gm-me-icon-btn" data-mark-contacted="'+esc(c.id)+'">Feito</button><button type="button" class="gm-me-icon-btn" data-edit-client="'+esc(c.id)+'">Abrir</button></div></div>'}).join(''):'<div class="gm-me-empty">Nenhuma ação pendente. Seu pipeline está limpo.</div>'}
+
+ var body=document.getElementById('gmMeClientsBody');
+ if(body)body.innerHTML=rows.length?rows.map(function(c){
+  var phone=String(c.phone||'').replace(/\D/g,''),st=stageMeta(normalizeStage(c)),temp=PIPELINE_TEMPS[normalizeTemp(c)],a=actionState(c);
+  return '<tr class="gm-me-client-row '+a+'"><td><strong>'+esc(c.name||'Lead')+'</strong><div class="muted">'+temp.icon+' '+esc(temp.label)+(c.origin?' · '+esc(c.origin):'')+'</div></td><td>'+esc(c.phone||'—')+'</td><td>'+esc(c.product||'—')+'</td><td class="money">'+esc(brl2.format(num(c.credit)))+'</td><td><span class="gm-me-chip '+clientStatusClass(c.status)+'">'+esc(st.label)+'</span></td><td><strong>'+esc(c.nextAction||'—')+'</strong><div class="muted">'+esc(c.nextContact?dateLabel(c.nextContact)+(c.nextContactTime?' · '+c.nextContactTime:''):'Sem data')+'</div></td><td class="muted">'+esc(c.note||'—')+'</td><td><div class="gm-me-actions">'+(phone?'<button class="gm-me-icon-btn" data-whatsapp="'+esc(phone)+'">WhatsApp</button>':'')+'<button class="gm-me-icon-btn" data-edit-client="'+esc(c.id)+'">Editar</button><button class="gm-me-icon-btn" data-del-client="'+esc(c.id)+'">Excluir</button></div></td></tr>';
+ }).join(''):'<tr><td colspan="8"><div class="gm-me-empty">Nenhum lead encontrado com esses filtros.</div></td></tr>';
 }
 function renderCommission(){
  var cash=commissionCashflow();
@@ -382,16 +501,22 @@ function openModal(type,item){
    '</div><div class="gm-me-modal-actions"><button type="button" class="gm-me-btn ghost" data-close-modal>Cancelar</button><button type="submit" class="gm-me-btn primary">Salvar venda</button></div></form>';
   setTimeout(function(){var form=document.getElementById('gmMeForm');renderSaleCommissionPreview(form)},0);
  }else{
-  item=item||{};title.textContent=item.id?'Editar cliente':'Novo cliente';
+  item=item||{};title.textContent=item.id?'Editar lead':'Novo lead';
+  var selectedStage=normalizeStage(item),selectedTemp=normalizeTemp(item);
   body.innerHTML='<form id="gmMeForm" data-type="client" data-id="'+esc(item.id||'')+'"><div class="gm-me-form-grid">'+
    '<div class="gm-me-field"><label>Nome</label><input class="gm-me-input" name="name" required value="'+esc(item.name||'')+'"></div>'+
    '<div class="gm-me-field"><label>Telefone / WhatsApp</label><input class="gm-me-input" name="phone" placeholder="(11) 99999-9999" value="'+esc(item.phone||'')+'"></div>'+
-   '<div class="gm-me-field"><label>Produto</label><select class="gm-me-select" name="product"><option value="">Não definido</option><option '+(item.product==='Lar'?'selected':'')+'>Lar</option><option '+(item.product==='Motors'?'selected':'')+'>Motors</option><option '+(item.product==='Outro'?'selected':'')+'>Outro</option></select></div>'+
+   '<div class="gm-me-field"><label>Modalidade</label><select class="gm-me-select" name="product"><option value="">Não definida</option><option '+(item.product==='Lar'?'selected':'')+'>Lar</option><option '+(item.product==='Motors'?'selected':'')+'>Motors</option><option '+(item.product==='Serviços'?'selected':'')+'>Serviços</option></select></div>'+
    '<div class="gm-me-field"><label>Crédito / potencial</label><input class="gm-me-input" name="credit" type="number" min="0" step="0.01" value="'+esc(num(item.credit)||'')+'"></div>'+
-   '<div class="gm-me-field"><label>Status</label><select class="gm-me-select" name="status"><option '+(item.status==='Em acompanhamento'?'selected':'')+'>Em acompanhamento</option><option '+(item.status==='Cliente ativo'?'selected':'')+'>Cliente ativo</option><option '+(item.status==='Contemplado'?'selected':'')+'>Contemplado</option><option '+(item.status==='Perdido'?'selected':'')+'>Perdido</option></select></div>'+
-   '<div class="gm-me-field"><label>Próximo contato</label><input class="gm-me-input" name="nextContact" type="date" value="'+esc(item.nextContact||'')+'"></div>'+
-   '<div class="gm-me-field full"><label>Observação</label><textarea class="gm-me-textarea" name="note" placeholder="Follow-up, preferências, situação do cliente...">'+esc(item.note||'')+'</textarea></div>'+
-   '</div><div class="gm-me-modal-actions"><button type="button" class="gm-me-btn ghost" data-close-modal>Cancelar</button><button type="submit" class="gm-me-btn primary">Salvar cliente</button></div></form>';
+   '<div class="gm-me-field"><label>Etapa do pipeline</label><select class="gm-me-select" name="stage">'+stageOptions(selectedStage)+'</select></div>'+
+   '<div class="gm-me-field"><label>Temperatura</label><select class="gm-me-select" name="temperature">'+tempOptions(selectedTemp)+'</select></div>'+
+   '<div class="gm-me-field"><label>Origem do lead</label><input class="gm-me-input" name="origin" placeholder="Indicação, Instagram, ligação..." value="'+esc(item.origin||'')+'"></div>'+
+   '<div class="gm-me-field"><label>Último contato</label><input class="gm-me-input" name="lastContact" type="date" value="'+esc(item.lastContact||'')+'"></div>'+
+   '<div class="gm-me-field full"><label>Próxima ação</label><input class="gm-me-input" name="nextAction" placeholder="Ex.: ligar, cobrar retorno, enviar simulação..." value="'+esc(item.nextAction||'')+'"></div>'+
+   '<div class="gm-me-field"><label>Data do próximo contato</label><input class="gm-me-input" name="nextContact" type="date" value="'+esc(item.nextContact||'')+'"></div>'+
+   '<div class="gm-me-field"><label>Horário</label><input class="gm-me-input" name="nextContactTime" type="time" value="'+esc(item.nextContactTime||'')+'"></div>'+
+   '<div class="gm-me-field full"><label>Observação</label><textarea class="gm-me-textarea" name="note" placeholder="O que foi conversado, objeções, contexto e próximos passos...">'+esc(item.note||'')+'</textarea></div>'+
+   '</div><div class="gm-me-modal-actions"><button type="button" class="gm-me-btn ghost" data-close-modal>Cancelar</button><button type="submit" class="gm-me-btn primary">Salvar lead</button></div></form>';
  }
  modal.classList.add('open');
  setTimeout(function(){body.querySelector('input,select,textarea')?.focus()},40);
@@ -404,11 +529,19 @@ function submitForm(form){
   obj.id=editId||id();obj.credit=Math.max(0,num(obj.credit));obj.qty=Math.max(1,Math.round(num(obj.qty)||1));obj.condition=obj.condition||defaultCondition(obj.product);obj.product=conditionConfig(obj.condition).product;obj.commissionExpected=obj.credit*MANAGER_COMMISSION_RATE;obj.commissionReceived=Math.max(0,num(obj.commissionReceived));
   var old=data.sales.find(function(x){return x.id===editId});if(old&&old.sourceId)obj.sourceId=old.sourceId;
   if(editId)data.sales=data.sales.map(function(x){return x.id===editId?Object.assign({},x,obj):x});else data.sales.push(obj);
+  if(!editId&&pendingClientConversionId){
+    var lead=data.clients.find(function(x){return x.id===pendingClientConversionId});
+    if(lead){lead.stage='won';lead.status='Cliente ativo';lead.lastContact=today();lead.nextAction='';lead.nextContact='';lead.nextContactTime='';addClientHistory(lead,'Venda fechada e convertida para Minhas Vendas.')}
+    pendingClientConversionId='';
+  }
  }else{
-  obj.id=editId||id();obj.credit=Math.max(0,num(obj.credit));
-  if(editId)data.clients=data.clients.map(function(x){return x.id===editId?Object.assign({},x,obj):x});else data.clients.push(obj);
+  obj.id=editId||id();obj.credit=Math.max(0,num(obj.credit));obj.stage=normalizeStage(obj);obj.temperature=normalizeTemp(obj);obj.status=stageStatus(obj.stage);
+  obj.origin=String(obj.origin||'');obj.nextAction=String(obj.nextAction||'');obj.nextContact=String(obj.nextContact||'');obj.nextContactTime=String(obj.nextContactTime||'');obj.lastContact=String(obj.lastContact||'');
+  var current=data.clients.find(function(x){return x.id===editId});
+  if(current){obj.history=Array.isArray(current.history)?current.history.slice():[];if(normalizeStage(current)!==obj.stage)addClientHistory(obj,'Etapa alterada de '+stageMeta(normalizeStage(current)).label+' para '+stageMeta(obj.stage).label);data.clients=data.clients.map(function(x){return x.id===editId?Object.assign({},x,obj):x})}
+  else{obj.history=[];addClientHistory(obj,'Lead criado no pipeline em '+stageMeta(obj.stage).label);data.clients.push(obj)}
  }
- closeModal();save().then(function(ok){if(ok)toast(type==='sale'?'Venda salva.':'Cliente salvo.')});
+ closeModal();save().then(function(ok){if(ok)toast(type==='sale'?'Venda salva.':'Lead salvo.')});
 }
 function syncOwnSales(){
  setLoading(true);
@@ -436,13 +569,13 @@ function build(){
  app=document.createElement('section');app.id='gmMeApp';app.setAttribute('aria-hidden','true');
  app.innerHTML=
  '<div class="gm-me-shell">'+
-  '<header class="gm-me-top"><div class="gm-me-brand"><small>ÁREA PRIVADA DO GESTOR</small><h1>EU · Painel Pessoal</h1><p>Suas vendas, comissão, clientes e metas em uma única base.</p></div><div class="gm-me-top-actions"><button class="gm-me-btn" id="gmMeSync">↻ Sincronizar vendas</button><button class="gm-me-btn primary" id="gmMeAddSale">+ Venda</button><button class="gm-me-btn primary" id="gmMeAddClient">+ Cliente</button><button class="gm-me-btn gm-me-close" id="gmMeClose" aria-label="Fechar">×</button></div></header>'+
+  '<header class="gm-me-top"><div class="gm-me-brand"><small>ÁREA PRIVADA DO GESTOR</small><h1>EU · Painel Pessoal</h1><p>Suas vendas, comissão, clientes e metas em uma única base.</p></div><div class="gm-me-top-actions"><button class="gm-me-btn" id="gmMeSync">↻ Sincronizar vendas</button><button class="gm-me-btn primary" id="gmMeAddSale">+ Venda</button><button class="gm-me-btn primary" id="gmMeAddClient">+ Lead</button><button class="gm-me-btn gm-me-close" id="gmMeClose" aria-label="Fechar">×</button></div></header>'+
   '<main class="gm-me-wrap">'+
-   '<div class="gm-me-toolbar"><div class="gm-me-tabs"><button class="gm-me-tab active" data-me-tab="overview">Visão Geral</button><button class="gm-me-tab" data-me-tab="sales">Minhas Vendas</button><button class="gm-me-tab" data-me-tab="commission">Comissões</button><button class="gm-me-tab" data-me-tab="clients">Clientes</button><button class="gm-me-tab" data-me-tab="goals">Metas</button></div><div class="gm-me-period"><label>Período</label><select class="gm-me-select" id="gmMePeriod"></select></div></div>'+
+   '<div class="gm-me-toolbar"><div class="gm-me-tabs"><button class="gm-me-tab active" data-me-tab="overview">Visão Geral</button><button class="gm-me-tab" data-me-tab="sales">Minhas Vendas</button><button class="gm-me-tab" data-me-tab="commission">Comissões</button><button class="gm-me-tab" data-me-tab="clients">Pipeline</button><button class="gm-me-tab" data-me-tab="goals">Metas</button></div><div class="gm-me-period"><label>Período</label><select class="gm-me-select" id="gmMePeriod"></select></div></div>'+
    '<section class="gm-me-view active" id="gmMeView-overview"><section class="gm-me-profile-hero" id="gmMeProfileHero"><div class="gm-me-profile-portrait"><div class="gm-me-profile-ring"><img id="gmMeProfilePhoto" alt="Mateus Menezes" hidden><div id="gmMeProfileFallback" class="gm-me-profile-fallback">MM</div></div></div><div class="gm-me-profile-copy"><small>GESTÃO MENEZES · PERFORMANCE PESSOAL</small><h2 id="gmMeProfileName">Mateus Menezes</h2><p id="gmMeProfileRole">Gestor Comercial</p><div class="gm-me-profile-progress"><div class="gm-me-profile-progress-top"><span id="gmMeHeroPeriod">Meta do mês</span><b id="gmMeHeroPct">0%</b></div><div class="gm-me-profile-track"><i id="gmMeHeroBar"></i></div></div></div><div class="gm-me-profile-stats"><article><small>VENDIDO NO MÊS</small><b id="gmMeHeroSold">R$ 0</b></article><article><small>COMISSÃO ESTE MÊS</small><b id="gmMeHeroCommission">R$ 0</b></article></div></section><div class="gm-me-kpis" id="gmMeKpis"></div><div class="gm-me-grid gm-me-grid-balanced"><article class="gm-me-card"><div class="gm-me-card-head"><div><h2>Evolução das vendas</h2><p>Últimos 12 meses da sua produção própria</p></div></div><div class="gm-me-chart" id="gmMeChart"></div></article><article class="gm-me-card gm-me-cash-card"><div class="gm-me-card-head"><div><h2>Minha renda de comissão</h2><p>Fluxo previsto dos próximos 8 meses</p></div><button class="gm-me-btn ghost" data-open-tab="commission">Detalhar</button></div><div class="gm-me-cashflow-stats" id="gmMeCashflowStats"></div><div class="gm-me-chart gm-me-cashflow-chart" id="gmMeCashflowChart"></div></article></div><div class="gm-me-grid"><article class="gm-me-card"><div class="gm-me-card-head"><div><h2>Ritmo da meta</h2><p>Quanto falta e onde seu ritmo atual te leva</p></div><button class="gm-me-btn ghost" data-open-tab="goals">Ajustar meta</button></div><div id="gmMeGoals"></div></article><article class="gm-me-card"><div class="gm-me-card-head"><div><h2>Próximas ações</h2><p>O que merece sua atenção comercial agora</p></div><button class="gm-me-btn ghost" data-open-tab="clients">Ver clientes</button></div><div class="gm-me-next-actions" id="gmMeNextActions"></div></article></div><div class="gm-me-grid"><article class="gm-me-card"><div class="gm-me-card-head"><div><h2>Vendas recentes</h2><p>Últimos lançamentos do período selecionado</p></div><button class="gm-me-btn ghost" data-open-tab="sales">Ver todas</button></div><div class="gm-me-list" id="gmMeRecent"></div></article><article class="gm-me-card"><div class="gm-me-card-head"><div><h2>Performance pessoal</h2><p>Seu recorde e sua produção atual</p></div></div><div class="gm-me-record" id="gmMeRecord"></div></article></div><section class="gm-me-year-section"><div class="gm-me-year-head"><div><small>VISÃO ANUAL</small><h2>2026 em números</h2><p>Sua produção própria consolidada, sem depender do filtro mensal.</p></div><span class="gm-me-year-badge">ANO EM CURSO</span></div><div class="gm-me-year-kpis" id="gmMeAnnualCards"></div><div class="gm-me-year-grid"><article class="gm-me-year-chart-card"><div class="gm-me-card-head"><div><h2>Evolução mês a mês</h2><p>Crédito vendido ao longo do ano</p></div></div><div class="gm-me-year-chart" id="gmMeAnnualChart"></div></article><article class="gm-me-year-details" id="gmMeAnnualDetails"></article></div></section></section>'+
    '<section class="gm-me-view" id="gmMeView-sales"><div class="gm-me-section-head"><div><h2>Minhas Vendas</h2><p>Consulte, filtre e gerencie sua produção própria.</p></div><button class="gm-me-btn primary" data-add-sale>+ Nova venda</button></div><div class="gm-me-inline-summary" id="gmMeSalesSummary"></div><div class="gm-me-filterbar"><input class="gm-me-input" id="gmMeSalesSearch" placeholder="Buscar cliente, produto, valor..."><select class="gm-me-select" id="gmMeSalesProduct"><option value="">Todos os produtos</option><option value="Lar">Lar</option><option value="Motors">Motors</option></select><select class="gm-me-select" id="gmMeSalesStatus"><option value="">Todos os status</option><option value="Ativa">Ativa</option><option value="Contemplada">Contemplada</option><option value="Cancelada">Cancelada</option></select></div><div class="gm-me-table-wrap"><table class="gm-me-table"><thead><tr><th>Data</th><th>Cliente</th><th>Produto</th><th>Crédito</th><th>Cotas</th><th>Comissão prevista</th><th>Recebida</th><th>Status</th><th>Ações</th></tr></thead><tbody id="gmMeSalesBody"></tbody></table></div></section>'+
    '<section class="gm-me-view" id="gmMeView-commission"><div class="gm-me-section-head"><div><h2>Comissões</h2><p>Primeiro, quanto entra no caixa. Depois, os detalhes técnicos da sua comissão de 2,2%.</p></div></div><div class="gm-me-section-label"><span>FLUXO DE RECEBIMENTO</span><small>Projeção baseada na diluição de cada venda</small></div><div class="gm-me-summary-grid gm-me-summary-grid-4" id="gmMeCommissionCashflow"></div><div class="gm-me-table-wrap"><table class="gm-me-table"><thead><tr><th>Mês</th><th>Comissão no mês</th><th>Líquido estimado</th><th>Vendas contribuindo</th></tr></thead><tbody id="gmMeMonthlyCommissionBody"></tbody></table></div><div class="gm-me-section-head gm-me-commission-detail-head"><div><h2>Visão acumulada das vendas</h2><p>Totais originais preservados: comissão gerada, recebida e saldo a receber.</p></div></div><div class="gm-me-summary-grid" id="gmMeCommissionSummary"></div><div class="gm-me-table-wrap"><table class="gm-me-table"><thead><tr><th>Mês da venda</th><th>Vendas</th><th>Bruto previsto</th><th>Recebido</th><th>A receber</th><th>Recebimento</th></tr></thead><tbody id="gmMeCommissionBody"></tbody></table></div><div class="gm-me-section-head gm-me-commission-detail-head"><div><h2>Diluição automática por venda</h2><p>Detalhamento técnico; as parcelas abaixo fecham exatamente a comissão de gestor de 2,2%.</p></div></div><div class="gm-me-table-wrap"><table class="gm-me-table"><thead><tr><th>Data</th><th>Cliente</th><th>Crédito</th><th>Condição</th><th>Comissão 2,2%</th><th>Diluição</th></tr></thead><tbody id="gmMeCommissionSalesBody"></tbody></table></div></section>'+
-   '<section class="gm-me-view" id="gmMeView-clients"><div class="gm-me-section-head"><div><h2>Meus Clientes</h2><p>Carteira e follow-ups que precisam virar ação.</p></div><button class="gm-me-btn primary" data-add-client>+ Novo cliente</button></div><div class="gm-me-inline-summary gm-me-inline-summary-4" id="gmMeClientsSummary"></div><div class="gm-me-table-wrap"><table class="gm-me-table"><thead><tr><th>Cliente</th><th>WhatsApp</th><th>Produto</th><th>Crédito</th><th>Status</th><th>Próximo contato</th><th>Observação</th><th>Ações</th></tr></thead><tbody id="gmMeClientsBody"></tbody></table></div></section>'+
+   '<section class="gm-me-view" id="gmMeView-clients"><div class="gm-me-section-head"><div><h2>Meu Pipeline</h2><p>Leads, negociações, follow-ups e próximos passos em uma única visão.</p></div><button class="gm-me-btn primary" data-add-client>+ Novo lead</button></div><div class="gm-me-inline-summary gm-me-inline-summary-5" id="gmMeClientsSummary"></div><div class="gm-me-filterbar gm-me-pipeline-filters"><input class="gm-me-input" id="gmMeClientsSearch" placeholder="Buscar lead, origem, ação..."><select class="gm-me-select" id="gmMeStageFilter"><option value="">Todas as etapas</option><option value="new">Novo Lead</option><option value="contact">Contato feito</option><option value="meeting">Reunião agendada</option><option value="proposal">Proposta enviada</option><option value="negotiation">Negociação</option><option value="closing">Vai fechar 🔥</option><option value="won">Fechado ✅</option><option value="lost">Perdido</option></select><select class="gm-me-select" id="gmMeTempFilter"><option value="">Todas as temperaturas</option><option value="hot">🔥 Quentes</option><option value="warm">🟡 Mornos</option><option value="nurture">🔵 Nutrição</option><option value="cold">⚫ Parados</option></select></div><div class="gm-me-pipeline-scroll"><div class="gm-me-pipeline-board" id="gmMePipelineBoard"></div></div><article class="gm-me-card gm-me-tasks-card"><div class="gm-me-card-head"><div><h2>O que preciso fazer agora</h2><p>Follow-ups atrasados e próximos contatos ordenados por prioridade.</p></div></div><div class="gm-me-tasks" id="gmMeTodayTasks"></div></article><div class="gm-me-section-head gm-me-pipeline-list-head"><div><h2>Lista completa</h2><p>Use para revisar detalhes, observações e contatos.</p></div></div><div class="gm-me-table-wrap"><table class="gm-me-table"><thead><tr><th>Lead</th><th>WhatsApp</th><th>Modalidade</th><th>Potencial</th><th>Etapa</th><th>Próxima ação</th><th>Observação</th><th>Ações</th></tr></thead><tbody id="gmMeClientsBody"></tbody></table></div></section>'+
    '<section class="gm-me-view" id="gmMeView-goals"><div class="gm-me-section-head"><div><h2>Metas pessoais</h2><p>Ritmo, projeção e objetivo do mês em uma única leitura.</p></div></div><div class="gm-me-goal-grid" id="gmMeGoalIntelligence"></div><article class="gm-me-card"><div class="gm-me-card-head"><div><h2>Configurar objetivos</h2><p>Esses valores alimentam as projeções da Visão Geral.</p></div></div><div class="gm-me-settings"><div class="gm-me-field"><label>Meta mensal de vendas (R$)</label><input class="gm-me-input" id="gmMeSalesTarget" type="number" min="0" step="1000"></div><div class="gm-me-field"><label>Meta mensal de comissão (R$)</label><input class="gm-me-input" id="gmMeCommissionTarget" type="number" min="0" step="100"></div></div><div class="gm-me-modal-actions"><button class="gm-me-btn primary" id="gmMeSaveGoals">Salvar metas</button></div></article></section>'+
   '</main>'+
  '</div>'+
@@ -464,6 +597,9 @@ function build(){
   if(t.dataset.openTab){active=t.dataset.openTab;render();return}
   if(t.dataset.editSale){var s=data.sales.find(function(x){return x.id===t.dataset.editSale});if(s)openModal('sale',s);return}
   if(t.dataset.delSale){if(confirm('Excluir esta venda da sua base pessoal?')){data.sales=data.sales.filter(function(x){return x.id!==t.dataset.delSale});save()}return}
+  if(t.dataset.markContacted){var mc=data.clients.find(function(x){return x.id===t.dataset.markContacted});if(mc){mc.lastContact=today();if(mc.stage==='new')mc.stage='contact';mc.status=stageStatus(mc.stage);addClientHistory(mc,'Contato realizado');save().then(function(ok){if(ok)toast('Contato registrado.')})}return}
+  if(t.dataset.advanceClient){var ac=data.clients.find(function(x){return x.id===t.dataset.advanceClient});if(ac){var oldStage=normalizeStage(ac),ns=nextStageId(oldStage);ac.stage=ns;ac.status=stageStatus(ns);if(ns==='negotiation'||ns==='closing')ac.temperature='hot';addClientHistory(ac,'Pipeline: '+stageMeta(oldStage).label+' → '+stageMeta(ns).label);save().then(function(ok){if(ok)toast('Lead avançou para '+stageMeta(ns).label+'.')})}return}
+  if(t.dataset.convertClient){var cc=data.clients.find(function(x){return x.id===t.dataset.convertClient});if(cc)openSaleFromClient(cc);return}
   if(t.dataset.editClient){var c=data.clients.find(function(x){return x.id===t.dataset.editClient});if(c)openModal('client',c);return}
   if(t.dataset.delClient){if(confirm('Excluir este cliente da sua base pessoal?')){data.clients=data.clients.filter(function(x){return x.id!==t.dataset.delClient});save()}return}
   if(t.dataset.whatsapp){var p=t.dataset.whatsapp;if(p.length===10||p.length===11)p='55'+p;window.open('https://wa.me/'+p,'_blank','noopener');return}
@@ -487,6 +623,10 @@ function build(){
  if(salesSearch)salesSearch.addEventListener('input',function(){salesQuery=this.value;renderSales()});
  if(salesProductEl)salesProductEl.addEventListener('change',function(){salesProduct=this.value;renderSales()});
  if(salesStatusEl)salesStatusEl.addEventListener('change',function(){salesStatus=this.value;renderSales()});
+ var clientsSearch=document.getElementById('gmMeClientsSearch'),stageFilter=document.getElementById('gmMeStageFilter'),tempFilter=document.getElementById('gmMeTempFilter');
+ if(clientsSearch)clientsSearch.addEventListener('input',function(){clientsQuery=this.value;renderClients()});
+ if(stageFilter)stageFilter.addEventListener('change',function(){clientStageFilter=this.value;renderClients()});
+ if(tempFilter)tempFilter.addEventListener('change',function(){clientTempFilter=this.value;renderClients()});
  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&app.classList.contains('open')){if(document.getElementById('gmMeModal').classList.contains('open'))closeModal();else close()}});
 }
 function load(){
@@ -538,7 +678,7 @@ function installNav(){
 async function boot(){
  try{var r=await api('/api/session');if(r.role!=='gestor')return}catch(e){return}
  document.querySelectorAll('link[href*="me-dashboard-20261118.css"]').forEach(function(el){el.remove()});
- var link=document.createElement('link');link.rel='stylesheet';link.href='/me-dashboard-v7-20261118.css?v=12';document.head.appendChild(link);
+ var link=document.createElement('link');link.rel='stylesheet';link.href='/me-dashboard-v7-20261118.css?v=13-crm-20261202';document.head.appendChild(link);
  build();installNav();setInterval(installNav,1800);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
