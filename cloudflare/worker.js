@@ -380,10 +380,16 @@ function cleanPersonalData(input) {
     if(nextTime&&!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(nextTime)) throw new HttpError(400,'Há um horário de contato inválido');
     const stage=allowedStages.has(String(x.stage||''))?String(x.stage):'new';
     const temperature=allowedTemperatures.has(String(x.temperature||''))?String(x.temperature):(stage==='negotiation'||stage==='proposal'||stage==='closing'?'hot':stage==='lost'?'cold':stage==='new'||stage==='contact'?'warm':'nurture');
-    const history=Array.isArray(x.history)?x.history.slice(0,30).map(h=>({
+    const history=Array.isArray(x.history)?x.history.slice(0,60).map(h=>({
       date:cleanText(h&&h.date,50),
-      text:cleanText(h&&h.text,500)
+      text:cleanText(h&&h.text,500),
+      type:cleanText(h&&h.type,40)
     })):[];
+    const probability=Math.max(0,Math.min(100,Math.round(Number(x.probability)||0)));
+    const stageEnteredAt=cleanText(x.stageEnteredAt,50);
+    const createdAt=cleanText(x.createdAt,50);
+    const updatedAt=cleanText(x.updatedAt,50);
+    const archivedAt=cleanText(x.archivedAt,50);
     return {
       id:x.id,
       name:cleanText(x.name,180),
@@ -393,11 +399,17 @@ function cleanPersonalData(input) {
       status:cleanText(x.status,80),
       stage,
       temperature,
+      probability,
       origin:cleanText(x.origin,180),
+      lossReason:cleanText(x.lossReason,180),
       nextAction:cleanText(x.nextAction,500),
       nextContact:next,
       nextContactTime:nextTime,
       lastContact:last,
+      stageEnteredAt,
+      createdAt,
+      updatedAt,
+      archivedAt,
       history,
       note:cleanText(x.note,2000)
     };
@@ -695,7 +707,7 @@ export default {
       let premium='';
       if(!html.includes('ranking-executivo-20261113.js')) premium+='<script defer src="/ranking-executivo-20261113.js?v=premium-v4"></script>';
       if(!html.includes('month-close-alert-20261117.js')) premium+='<script defer src="/month-close-alert-20261117.js?v=month-close-v1"></script>';
-      if(!html.includes('me-dashboard-v7-20261118.js')) premium+='<script defer src="/me-dashboard-v7-20261118.js?v=me-v16-dragdrop-final"></script>';
+      if(!html.includes('me-dashboard-v7-20261118.js')) premium+='<script defer src="/me-dashboard-v7-20261118.js?v=me-v20-pipeline-crm"></script>';
       if(premium) {
         if(/<\/body>/i.test(html))html=html.replace(/<\/body>/i,premium+'\n</body>');
         else html+=premium;
@@ -705,7 +717,7 @@ export default {
       headers.delete('content-encoding');
       headers.set('cache-control','no-store');
       headers.set('x-gm-ranking-version','premium-v4-20261113');
-      headers.set('x-gm-me-version','me-v16-dragdrop-final-20261202');
+      headers.set('x-gm-me-version','me-v20-pipeline-crm-20261202');
       return new Response(html,{status:response.status,statusText:response.statusText,headers});
     }
     try {
