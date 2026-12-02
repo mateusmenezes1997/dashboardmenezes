@@ -257,10 +257,15 @@ function originMetrics(){
  return Object.keys(map).map(function(k){var x=map[k];x.rate=x.total?x.won/x.total*100:0;return x}).sort(function(a,b){return b.won-a.won||b.total-a.total||b.potential-a.potential});
 }
 function funnelMetrics(){
+ var previous=0;
  return PIPELINE_ACTIVE_STAGES.map(function(stage,i){
-   var rows=(data.clients||[]).filter(function(c){return normalizeStage(c)===stage.id});
-   var prev=i?(data.clients||[]).filter(function(c){return normalizeStage(c)===PIPELINE_ACTIVE_STAGES[i-1].id}).length:rows.length;
-   return {stage:stage,count:rows.length,value:rows.reduce(function(a,c){return a+num(c.credit)},0),conversion:i?(prev?rows.length/prev*100:0):100};
+   var rows=(data.clients||[]).filter(function(c){
+     var s=normalizeStage(c);if(s==='lost')return false;if(s==='won')return true;
+     var idx=PIPELINE_ACTIVE_IDS.indexOf(s);return idx>=i;
+   });
+   var count=rows.length,conversion=i?(previous?Math.min(100,count/previous*100):0):100;
+   previous=count;
+   return {stage:stage,count:count,value:rows.reduce(function(a,c){return a+num(c.credit)},0),conversion:conversion};
  });
 }
 function smartPipelineSummary(m){
