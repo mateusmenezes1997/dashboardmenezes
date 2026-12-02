@@ -267,3 +267,20 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  script.src='/dashboard-performance-20261111.js?v=5';script.defer=true;
  document.head.appendChild(script);
 })();
+
+/* GM_ME_DASHBOARD_LOADER_20261202 */
+(function(){
+ 'use strict';
+ if(window.__gmMeDashboardLoader20261202)return;
+ window.__gmMeDashboardLoader20261202=true;
+ function loadMe(){
+   if(window.__gmMeDashboardV7||document.querySelector('script[data-gm-me-dashboard-v7]'))return;
+   fetch('/api/session',{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(s){
+     if(!s||s.role!=='gestor')return;
+     var script=document.createElement('script');
+     script.src='/me-dashboard-v7-20261118.js?v=crm-20261202-1';
+     script.defer=true;script.dataset.gmMeDashboardV7='1';document.body.appendChild(script);
+   }).catch(function(){});
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',loadMe,{once:true});else loadMe();
+})();
