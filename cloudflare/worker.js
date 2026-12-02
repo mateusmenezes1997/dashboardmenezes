@@ -368,10 +368,22 @@ function cleanPersonalData(input) {
       note:cleanText(s.note,2000)
     };
   });
+  const allowedStages=new Set(['new','contact','meeting','proposal','negotiation','closing','won','lost']);
+  const allowedTemperatures=new Set(['hot','warm','nurture','cold']);
   const outClients=clients.map(x=>{
     if(!x||typeof x.id!=='string'||!x.id||x.id.length>200) throw new HttpError(400,'Há um cliente inválido na base pessoal');
     const next=String(x.nextContact||'');
+    const last=String(x.lastContact||'');
+    const nextTime=String(x.nextContactTime||'');
     if(next&&!/^\d{4}-\d{2}-\d{2}$/.test(next)) throw new HttpError(400,'Há um próximo contato com data inválida');
+    if(last&&!/^\d{4}-\d{2}-\d{2}$/.test(last)) throw new HttpError(400,'Há um último contato com data inválida');
+    if(nextTime&&!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(nextTime)) throw new HttpError(400,'Há um horário de contato inválido');
+    const stage=allowedStages.has(String(x.stage||''))?String(x.stage):'new';
+    const temperature=allowedTemperatures.has(String(x.temperature||''))?String(x.temperature):(stage==='negotiation'||stage==='proposal'||stage==='closing'?'hot':stage==='lost'?'cold':stage==='new'||stage==='contact'?'warm':'nurture');
+    const history=Array.isArray(x.history)?x.history.slice(0,30).map(h=>({
+      date:cleanText(h&&h.date,50),
+      text:cleanText(h&&h.text,500)
+    })):[];
     return {
       id:x.id,
       name:cleanText(x.name,180),
@@ -379,7 +391,14 @@ function cleanPersonalData(input) {
       product:cleanText(x.product,60),
       credit:cleanMoney(x.credit),
       status:cleanText(x.status,80),
+      stage,
+      temperature,
+      origin:cleanText(x.origin,180),
+      nextAction:cleanText(x.nextAction,500),
       nextContact:next,
+      nextContactTime:nextTime,
+      lastContact:last,
+      history,
       note:cleanText(x.note,2000)
     };
   });
