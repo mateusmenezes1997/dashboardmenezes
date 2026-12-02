@@ -4,7 +4,7 @@
 if(window.__gmMeDashboardV7)return;
 window.__gmMeDashboardV7=true;
 
-var app=null,data={sales:[],clients:[],settings:{monthlySalesTarget:5000000,monthlyCommissionTarget:0}},revision=0,period='',active='overview',saving=false,salesQuery='',salesProduct='',salesStatus='',clientsQuery='',clientStageFilter='',clientTempFilter='',pendingClientConversionId='',draggingClientId='',dragSourceStage='',pipelineView='kanban',pipelinePriorityOnly=false,pipelineShowArchive=false,pipelineListExpanded=false,openLeadMenuId='',profile={name:'Mateus Menezes',role:'Gestor Comercial',photo:''};
+var app=null,data={sales:[],clients:[],settings:{monthlySalesTarget:5000000,monthlyCommissionTarget:0}},revision=0,period='',active='overview',saving=false,saveQueued=false,salesQuery='',salesProduct='',salesStatus='',clientsQuery='',clientStageFilter='',clientTempFilter='',pendingClientConversionId='',draggingClientId='',dragSourceStage='',pipelineView='kanban',pipelinePriorityOnly=false,pipelineShowArchive=false,pipelineListExpanded=false,openLeadMenuId='',profile={name:'Mateus Menezes',role:'Gestor Comercial',photo:''};
 var brl=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',minimumFractionDigits:0,maximumFractionDigits:0});
 var brl2=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',minimumFractionDigits:2,maximumFractionDigits:2});
 var fmtDate=new Intl.DateTimeFormat('pt-BR',{timeZone:'UTC'});
@@ -400,7 +400,8 @@ function filteredClients(){
  return data.clients.slice().filter(function(c){
    if(clientStageFilter&&normalizeStage(c)!==clientStageFilter)return false;
    if(clientTempFilter&&normalizeTemp(c)!==clientTempFilter)return false;
-   if(pipelinePriorityOnly&&isOpenLead(c)){
+   if(pipelinePriorityOnly){
+     if(!isOpenLead(c))return false;
      var s=normalizeStage(c),a=actionState(c),priority=a==='overdue'||a==='today'||normalizeTemp(c)==='hot'||s==='negotiation'||s==='closing';
      if(!priority)return false;
    }
@@ -417,9 +418,18 @@ function filteredClients(){
  });
 }
 function save(){
- if(saving)return Promise.resolve(false);
+ if(saving){saveQueued=true;return Promise.resolve(true)}
  saving=true;setLoading(true);
- return api('/api/me',{method:'POST',body:JSON.stringify({action:'replace',revision:revision,data:data})}).then(function(r){revision=r.revision;data=r.data||data;normalize();render();return true}).catch(function(e){toast(e.message,true);return false}).finally(function(){saving=false;setLoading(false)})
+ var sent=JSON.parse(JSON.stringify(data));
+ return api('/api/me',{method:'POST',body:JSON.stringify({action:'replace',revision:revision,data:sent})}).then(function(r){
+   revision=r.revision;
+   if(!saveQueued)data=r.data||data;
+   normalize();render();
+   return true;
+ }).catch(function(e){toast(e.message,true);return false}).finally(function(){
+   saving=false;setLoading(false);
+   if(saveQueued){saveQueued=false;setTimeout(function(){save()},0)}
+ });
 }
 function metrics(){
  var sales=filteredSales(),sold=sales.reduce(function(a,s){return a+num(s.credit)},0),expected=sales.reduce(function(a,s){return a+commissionExpectedFor(s)},0),received=sales.reduce(function(a,s){return a+num(s.commissionReceived)},0),qty=sales.reduce(function(a,s){return a+Math.max(1,num(s.qty)||1)},0);
@@ -909,7 +919,7 @@ function build(){
   if(t.dataset.openTab){active=t.dataset.openTab;render();return}
   if(t.dataset.pipelineView){pipelineView=t.dataset.pipelineView;if(pipelineView==='list')pipelineListExpanded=true;renderClients();return}
   if(t.id==='gmMePriorityToggle'){pipelinePriorityOnly=!pipelinePriorityOnly;renderClients();return}
-  if(t.id==='gmMeArchiveToggle'){pipelineShowArchive=!pipelineShowArchive;renderClients();return}
+  if(t.id==='gmMeArchiveToggle'){pipelineShowArchive=!pipelineShowArchive;if(pipelineShowArchive)pipelinePriorityOnly=false;renderClients();return}
   if(t.id==='gmMeListToggle'){pipelineListExpanded=!pipelineListExpanded;renderClients();return}
   if(t.dataset.cardMenu){openLeadMenuId=openLeadMenuId===t.dataset.cardMenu?'':t.dataset.cardMenu;renderClients();return}
   if(t.dataset.formQuick){
@@ -1067,7 +1077,7 @@ function installNav(){
 async function boot(){
  try{var r=await api('/api/session');if(r.role!=='gestor')return}catch(e){return}
  document.querySelectorAll('link[href*="me-dashboard-20261118.css"]').forEach(function(el){el.remove()});
- var link=document.createElement('link');link.rel='stylesheet';link.href='/me-dashboard-v7-20261118.css?v=20-pipeline-crm-v2';document.head.appendChild(link);
+ var link=document.createElement('link');link.rel='stylesheet';link.href='/me-dashboard-v7-20261118.css?v=21-pipeline-crm-final';document.head.appendChild(link);
  build();installNav();setInterval(installNav,1800);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
