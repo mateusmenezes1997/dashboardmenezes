@@ -360,8 +360,8 @@ function nextStageId(stage){
 function openSaleFromClient(c){
  if(!c)return;
  if(String(c.product||'')==='Serviços'){
-   c.stage='won';c.status='Cliente ativo';c.lastContact=today();c.nextAction='';c.nextContact='';c.nextContactTime='';
-   addClientHistory(c,'Lead marcado como fechado. Venda de Serviços deve ser lançada na modalidade Serviços do dashboard.');
+   c.stage='won';c.status='Cliente ativo';c.probability=100;c.lastContact=today();c.nextAction='';c.nextContact='';c.nextContactTime='';c.stageEnteredAt=nowIso();c.updatedAt=nowIso();c.archivedAt=nowIso();
+   addClientHistory(c,'Lead marcado como fechado. Venda de Serviços deve ser lançada na modalidade Serviços do dashboard.','won');
    return save().then(function(ok){if(ok)toast('Lead fechado. Lance a venda na modalidade Serviços do dashboard.')});
  }
  pendingClientConversionId=c.id;
@@ -907,11 +907,39 @@ function build(){
   if(t.hasAttribute('data-close-modal'))return closeModal();
   if(t.dataset.meTab){active=t.dataset.meTab;render();return}
   if(t.dataset.openTab){active=t.dataset.openTab;render();return}
+  if(t.dataset.pipelineView){pipelineView=t.dataset.pipelineView;if(pipelineView==='list')pipelineListExpanded=true;renderClients();return}
+  if(t.id==='gmMePriorityToggle'){pipelinePriorityOnly=!pipelinePriorityOnly;renderClients();return}
+  if(t.id==='gmMeArchiveToggle'){pipelineShowArchive=!pipelineShowArchive;renderClients();return}
+  if(t.id==='gmMeListToggle'){pipelineListExpanded=!pipelineListExpanded;renderClients();return}
+  if(t.dataset.cardMenu){openLeadMenuId=openLeadMenuId===t.dataset.cardMenu?'':t.dataset.cardMenu;renderClients();return}
+  if(t.dataset.formQuick){
+    var qf=t.closest('#gmMeForm[data-type="client"]'),cfg=quickActionConfig(t.dataset.formQuick);
+    if(qf&&cfg){if(qf.elements.nextAction)qf.elements.nextAction.value=cfg.nextAction;if(qf.elements.nextContact)qf.elements.nextContact.value=cfg.date;toast(cfg.label+' preparado.')}
+    return;
+  }
   if(t.dataset.editSale){var s=data.sales.find(function(x){return x.id===t.dataset.editSale});if(s)openModal('sale',s);return}
   if(t.dataset.delSale){if(confirm('Excluir esta venda da sua base pessoal?')){data.sales=data.sales.filter(function(x){return x.id!==t.dataset.delSale});save()}return}
-  if(t.dataset.markContacted){var mc=data.clients.find(function(x){return x.id===t.dataset.markContacted});if(mc){mc.lastContact=today();if(mc.stage==='new')mc.stage='contact';mc.status=stageStatus(mc.stage);addClientHistory(mc,'Contato realizado');save().then(function(ok){if(ok)toast('Contato registrado.')})}return}
-  if(t.dataset.advanceClient){var ac=data.clients.find(function(x){return x.id===t.dataset.advanceClient});if(ac){var oldStage=normalizeStage(ac),ns=nextStageId(oldStage);ac.stage=ns;ac.status=stageStatus(ns);if(ns==='negotiation'||ns==='closing')ac.temperature='hot';addClientHistory(ac,'Pipeline: '+stageMeta(oldStage).label+' → '+stageMeta(ns).label);save().then(function(ok){if(ok)toast('Lead avançou para '+stageMeta(ns).label+'.')})}return}
+  if(t.dataset.markContacted){
+    var mc=data.clients.find(function(x){return x.id===t.dataset.markContacted});
+    if(mc){
+      var old=normalizeStage(mc);mc.lastContact=today();mc.updatedAt=nowIso();
+      if(old==='new'){mc.stage='contact';mc.status=stageStatus(mc.stage);mc.probability=defaultProbability('contact');mc.stageEnteredAt=nowIso()}
+      addClientHistory(mc,'Contato realizado'+(old==='new'?' · avançou para Contato feito':''),'contact');
+      save().then(function(ok){if(ok)toast('Contato registrado.')});
+    }
+    return;
+  }
+  if(t.dataset.advanceClient){var ac=data.clients.find(function(x){return x.id===t.dataset.advanceClient});if(ac)moveClientToStage(ac.id,nextStageId(normalizeStage(ac)),'button');return}
+  if(t.dataset.movePrev){var pc=data.clients.find(function(x){return x.id===t.dataset.movePrev});if(pc){var ps=prevStageId(normalizeStage(pc));if(ps)moveClientToStage(pc.id,ps,'mobile')}return}
+  if(t.dataset.moveNext){var nc=data.clients.find(function(x){return x.id===t.dataset.moveNext});if(nc){var ns=nextStageId(normalizeStage(nc));if(normalizeStage(nc)==='closing')openSaleFromClient(nc);else moveClientToStage(nc.id,ns,'mobile')}return}
   if(t.dataset.convertClient){var cc=data.clients.find(function(x){return x.id===t.dataset.convertClient});if(cc)openSaleFromClient(cc);return}
+  if(t.dataset.loseClient){var lc=data.clients.find(function(x){return x.id===t.dataset.loseClient});if(lc)openModal('loss',lc);return}
+  if(t.dataset.quickAction){applyQuickAction(t.dataset.client,t.dataset.quickAction);openLeadMenuId='';return}
+  if(t.dataset.copyFollowup){
+    var fc=data.clients.find(function(x){return x.id===t.dataset.copyFollowup});
+    if(fc)copyText(followupSuggestion(fc)).then(function(){toast('Sugestão de follow-up copiada.')});
+    return;
+  }
   if(t.dataset.editClient){var c=data.clients.find(function(x){return x.id===t.dataset.editClient});if(c)openModal('client',c);return}
   if(t.dataset.delClient){if(confirm('Excluir este cliente da sua base pessoal?')){data.clients=data.clients.filter(function(x){return x.id!==t.dataset.delClient});save()}return}
   if(t.dataset.whatsapp){var p=t.dataset.whatsapp;if(p.length===10||p.length===11)p='55'+p;window.open('https://wa.me/'+p,'_blank','noopener');return}
@@ -958,12 +986,23 @@ function build(){
  app.addEventListener('submit',function(e){if(e.target.id==='gmMeForm'){e.preventDefault();submitForm(e.target)}});
  app.addEventListener('input',function(e){var form=e.target.closest&&e.target.closest('#gmMeForm[data-type="sale"]');if(form&&e.target.name==='credit')renderSaleCommissionPreview(form)});
  app.addEventListener('change',function(e){
-   var form=e.target.closest&&e.target.closest('#gmMeForm[data-type="sale"]');if(!form)return;
-   if(e.target.name==='product'){
+   var el=e.target;
+   if(el.matches('[data-inline-temp]')){saveInlineClientField(el.dataset.inlineTemp,'temperature',el.value);return}
+   if(el.matches('[data-inline-prob]')){saveInlineClientField(el.dataset.inlineProb,'probability',el.value);return}
+   if(el.matches('[data-inline-date]')){saveInlineClientField(el.dataset.inlineDate,'nextContact',el.value);return}
+   if(el.matches('[data-inline-action]')){saveInlineClientField(el.dataset.inlineAction,'nextAction',el.value);return}
+   if(el.matches('[data-inline-credit]')){saveInlineClientField(el.dataset.inlineCredit,'credit',el.value);return}
+   var clientForm=el.closest&&el.closest('#gmMeForm[data-type="client"]');
+   if(clientForm&&el.name==='stage'){
+     var probEl=clientForm.elements.probability;if(probEl)probEl.value=String(defaultProbability(el.value));
+     return;
+   }
+   var form=el.closest&&el.closest('#gmMeForm[data-type="sale"]');if(!form)return;
+   if(el.name==='product'){
      var condition=form.elements.condition;
-     if(condition)condition.value=e.target.value==='Motors'?'motors13':'lar50';
-   }else if(e.target.name==='condition'){
-     var product=form.elements.product,cfg=conditionConfig(e.target.value);
+     if(condition)condition.value=el.value==='Motors'?'motors13':'lar50';
+   }else if(el.name==='condition'){
+     var product=form.elements.product,cfg=conditionConfig(el.value);
      if(product)product.value=cfg.product;
    }
    renderSaleCommissionPreview(form);
@@ -975,7 +1014,7 @@ function build(){
  if(salesStatusEl)salesStatusEl.addEventListener('change',function(){salesStatus=this.value;renderSales()});
  var clientsSearch=document.getElementById('gmMeClientsSearch'),stageFilter=document.getElementById('gmMeStageFilter'),tempFilter=document.getElementById('gmMeTempFilter');
  if(clientsSearch)clientsSearch.addEventListener('input',function(){clientsQuery=this.value;renderClients()});
- if(stageFilter)stageFilter.addEventListener('change',function(){clientStageFilter=this.value;renderClients()});
+ if(stageFilter)stageFilter.addEventListener('change',function(){clientStageFilter=this.value;if(this.value==='won'||this.value==='lost')pipelineShowArchive=true;renderClients()});
  if(tempFilter)tempFilter.addEventListener('change',function(){clientTempFilter=this.value;renderClients()});
  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&app.classList.contains('open')){if(document.getElementById('gmMeModal').classList.contains('open'))closeModal();else close()}});
 }
