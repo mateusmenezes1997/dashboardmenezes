@@ -10,6 +10,27 @@ var brl2=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',minimumF
 var fmtDate=new Intl.DateTimeFormat('pt-BR',{timeZone:'UTC'});
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function num(v){var n=Number(v);return Number.isFinite(n)?n:0}
+function moneyNum(v){
+ var s=String(v==null?'':v).trim();if(!s)return 0;
+ if(s.indexOf(',')>=0)s=s.replace(/\./g,'').replace(',','.');
+ else s=s.replace(/[^0-9.-]/g,'');
+ var n=Number(s);return Number.isFinite(n)?n:0;
+}
+function moneyInput(v){
+ var n=moneyNum(v);return n?brl2.format(n).replace(/^R\$\s?/,''):'';
+}
+function bindMoneyField(input){
+ if(!input)return;
+ input.addEventListener('focus',function(){try{this.select()}catch(_){ }});
+ input.addEventListener('input',function(){
+  var raw=String(this.value||''),integerPart=raw.split(',')[0].replace(/\D/g,'');
+  if(!integerPart){this.value='';return}
+  var n=Number(integerPart);if(!Number.isFinite(n))return;
+  this.value=n.toLocaleString('pt-BR')+',00';
+  var p=this.value.indexOf(',');try{this.setSelectionRange(p,p)}catch(_){ }
+ });
+ input.addEventListener('blur',function(){var n=moneyNum(this.value);this.value=n?brl2.format(n).replace(/^R\$\s?/,''):''});
+}
 function id(){return 'me-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8)}
 function monthOf(d){return String(d||'').slice(0,7)}
 function today(){return new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'})}
@@ -507,7 +528,7 @@ function openModal(type,item){
    '<div class="gm-me-field"><label>Nome</label><input class="gm-me-input" name="name" required value="'+esc(item.name||'')+'"></div>'+
    '<div class="gm-me-field"><label>Telefone / WhatsApp</label><input class="gm-me-input" name="phone" placeholder="(11) 99999-9999" value="'+esc(item.phone||'')+'"></div>'+
    '<div class="gm-me-field"><label>Modalidade</label><select class="gm-me-select" name="product"><option value="">Não definida</option><option '+(item.product==='Lar'?'selected':'')+'>Lar</option><option '+(item.product==='Motors'?'selected':'')+'>Motors</option><option '+(item.product==='Serviços'?'selected':'')+'>Serviços</option></select></div>'+
-   '<div class="gm-me-field"><label>Crédito / potencial</label><input class="gm-me-input" name="credit" type="number" min="0" step="0.01" value="'+esc(num(item.credit)||'')+'"></div>'+
+   '<div class="gm-me-field"><label>Crédito / potencial</label><input class="gm-me-input" name="credit" type="text" inputmode="numeric" autocomplete="off" data-brl-money placeholder="500.000,00" value="'+esc(moneyInput(item.credit))+'"></div>'+
    '<div class="gm-me-field"><label>Etapa do pipeline</label><select class="gm-me-select" name="stage">'+stageOptions(selectedStage)+'</select></div>'+
    '<div class="gm-me-field"><label>Temperatura</label><select class="gm-me-select" name="temperature">'+tempOptions(selectedTemp)+'</select></div>'+
    '<div class="gm-me-field"><label>Origem do lead</label><input class="gm-me-input" name="origin" placeholder="Indicação, Instagram, ligação..." value="'+esc(item.origin||'')+'"></div>'+
@@ -519,7 +540,10 @@ function openModal(type,item){
    '</div><div class="gm-me-modal-actions"><button type="button" class="gm-me-btn ghost" data-close-modal>Cancelar</button><button type="submit" class="gm-me-btn primary">Salvar lead</button></div></form>';
  }
  modal.classList.add('open');
- setTimeout(function(){body.querySelector('input,select,textarea')?.focus()},40);
+ setTimeout(function(){
+  bindMoneyField(body.querySelector('[data-brl-money]'));
+  body.querySelector('input,select,textarea')?.focus();
+ },40);
 }
 function closeModal(){document.getElementById('gmMeModal')?.classList.remove('open')}
 function submitForm(form){
@@ -535,7 +559,7 @@ function submitForm(form){
     pendingClientConversionId='';
   }
  }else{
-  obj.id=editId||id();obj.credit=Math.max(0,num(obj.credit));obj.stage=normalizeStage(obj);obj.temperature=normalizeTemp(obj);obj.status=stageStatus(obj.stage);
+  obj.id=editId||id();obj.credit=Math.max(0,moneyNum(obj.credit));obj.stage=normalizeStage(obj);obj.temperature=normalizeTemp(obj);obj.status=stageStatus(obj.stage);
   obj.origin=String(obj.origin||'');obj.nextAction=String(obj.nextAction||'');obj.nextContact=String(obj.nextContact||'');obj.nextContactTime=String(obj.nextContactTime||'');obj.lastContact=String(obj.lastContact||'');
   var current=data.clients.find(function(x){return x.id===editId});
   if(current){obj.history=Array.isArray(current.history)?current.history.slice():[];if(normalizeStage(current)!==obj.stage)addClientHistory(obj,'Etapa alterada de '+stageMeta(normalizeStage(current)).label+' para '+stageMeta(obj.stage).label);data.clients=data.clients.map(function(x){return x.id===editId?Object.assign({},x,obj):x})}
