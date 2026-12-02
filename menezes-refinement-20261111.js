@@ -278,7 +278,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    fetch('/api/session',{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(s){
      if(!s||s.role!=='gestor')return;
      var script=document.createElement('script');
-     script.src='/me-dashboard-v7-20261118.js?v=crm-20261202-1';
+     script.src='/me-dashboard-v7-20261118.js?v=crm-20261202-3';
      script.defer=true;script.dataset.gmMeDashboardV7='1';document.body.appendChild(script);
    }).catch(function(){});
  }
