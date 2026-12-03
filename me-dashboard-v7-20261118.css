@@ -664,3 +664,225 @@
 @media(max-width:800px){.gm-me-pipeline-controls{align-items:stretch;flex-direction:column}.gm-me-view-switch{width:100%}.gm-me-view-switch button{flex:1}.gm-me-pipeline-control-actions{width:100%}.gm-me-control-btn{flex:1}.gm-me-funnel-summary{grid-template-columns:1fr}.gm-me-funnel-row{grid-template-columns:130px minmax(120px,1fr) 42px}.gm-me-archive-board{grid-template-columns:1fr}.gm-me-archive-list{grid-template-columns:1fr 1fr}.gm-me-followup-assistant{grid-template-columns:1fr}.gm-me-followup-assistant .gm-me-btn{width:100%}}
 @media(max-width:700px){.gm-me-inline-summary-6{grid-template-columns:1fr 1fr}.gm-me-pipeline-smart{align-items:flex-start}.gm-me-pipeline-board-6{grid-template-columns:repeat(6,minmax(272px,1fr));min-width:1697px}.gm-me-lead-buttons{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 34px}.gm-me-mobile-stage-nav{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:6px}.gm-me-mobile-stage-nav button{padding:8px 6px;border:1px solid rgba(255,255,255,.045);border-radius:8px;background:rgba(255,255,255,.012);color:#8d8389;font-size:7px;font-weight:800}.gm-me-mobile-stage-nav button:disabled{opacity:.3}.gm-me-funnel-row{grid-template-columns:1fr;gap:7px}.gm-me-funnel-conv{text-align:left}.gm-me-archive-list{grid-template-columns:1fr}.gm-me-insights-grid{grid-template-columns:1fr}.gm-me-origin-row{grid-template-columns:minmax(0,1fr) 58px 80px}}
 @media(max-width:460px){.gm-me-inline-summary-6{grid-template-columns:1fr}.gm-me-pipeline-control-actions{flex-direction:column}.gm-me-control-btn{width:100%}.gm-me-origin-row{grid-template-columns:minmax(0,1fr) 58px}.gm-me-origin-value{display:none}}
+
+/* GM_ME_PIPELINE_COMPACT_20261203 */
+#gmMePipelineBoard .gm-me-pipe-col{
+  height:clamp(520px,66vh,690px);
+  min-height:0;
+  max-height:690px;
+}
+#gmMePipelineBoard .gm-me-pipe-head{
+  flex:0 0 auto;
+  padding:11px 12px 9px;
+}
+#gmMePipelineBoard .gm-me-pipe-list{
+  flex:1 1 auto;
+  display:grid;
+  align-content:start;
+  gap:7px;
+  min-height:0;
+  padding:8px;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  scrollbar-color:rgba(194,150,79,.24) transparent;
+}
+#gmMePipelineBoard .gm-me-pipe-list::-webkit-scrollbar{width:5px}
+#gmMePipelineBoard .gm-me-pipe-list::-webkit-scrollbar-track{background:transparent}
+#gmMePipelineBoard .gm-me-pipe-list::-webkit-scrollbar-thumb{border-radius:999px;background:rgba(194,150,79,.22)}
+#gmMePipelineBoard .gm-me-pipe-list::-webkit-scrollbar-thumb:hover{background:rgba(194,150,79,.38)}
+.gm-me-pipe-foot{
+  flex:0 0 auto;
+  padding:7px 10px 8px;
+  border-top:1px solid rgba(255,255,255,.04);
+  background:linear-gradient(180deg,rgba(14,11,13,.94),rgba(10,9,11,.99));
+  color:#655d62;
+  text-align:center;
+  font-size:6.5px;
+  font-weight:750;
+  letter-spacing:.03em;
+}
+.gm-me-lead-card-compact{
+  padding:9px!important;
+  border-radius:12px!important;
+  min-height:0;
+}
+.gm-me-lead-card-compact:hover{transform:translateY(-1px)}
+.gm-me-compact-top{align-items:center!important;gap:7px!important}
+.gm-me-lead-card-compact .gm-me-lead-person{align-items:center;gap:6px}
+.gm-me-lead-card-compact .gm-me-drag-handle{height:28px;width:10px;flex-basis:10px;font-size:11px}
+.gm-me-lead-card-compact .gm-me-lead-avatar{
+  width:29px;height:29px;flex:0 0 29px;border-radius:9px;font-size:8px
+}
+.gm-me-lead-card-compact .gm-me-lead-person>div{display:grid;gap:2px;min-width:0}
+.gm-me-lead-card-compact .gm-me-lead-top h4{
+  max-width:132px!important;
+  margin:0!important;
+  color:#f0e9ed;
+  font-size:9.5px!important;
+  line-height:1.15!important;
+}
+.gm-me-temp-pill{
+  display:inline-flex;
+  width:max-content;
+  max-width:88px;
+  align-items:center;
+  gap:3px;
+  color:#8f858b;
+  font-size:6.5px;
+  font-weight:850;
+  line-height:1;
+  white-space:nowrap;
+}
+.gm-me-temp-pill.hot{color:#d48771}.gm-me-temp-pill.warm{color:#c9a858}.gm-me-temp-pill.nurture{color:#7fa6c7}.gm-me-temp-pill.cold{color:#81787e}
+.gm-me-lead-credit.compact{min-width:72px}
+.gm-me-lead-credit.compact small{font-size:5.5px!important}
+.gm-me-lead-credit.compact b{
+  display:block;
+  margin-top:3px;
+  color:#dfb969;
+  font:750 9px/1 "Sora",sans-serif;
+  white-space:nowrap;
+}
+.gm-me-compact-meta{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:4px;
+  margin-top:7px;
+}
+.gm-me-compact-meta>span{
+  display:inline-flex;
+  align-items:center;
+  min-height:18px;
+  padding:3px 5px;
+  border:1px solid rgba(255,255,255,.04);
+  border-radius:6px;
+  background:rgba(0,0,0,.12);
+  color:#6f676c;
+  font-size:6.2px;
+}
+.gm-me-compact-meta .gm-me-compact-prob{
+  color:#c3a15e;
+  border-color:rgba(195,161,94,.10);
+  background:rgba(195,161,94,.025);
+}
+.gm-me-compact-meta .stale{color:#ba9150}.gm-me-compact-meta .stale.critical{color:#c96e75}
+.gm-me-compact-action{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:8px;
+  margin-top:7px;
+  padding:7px 8px;
+  min-height:44px;
+  border:1px solid rgba(255,255,255,.045);
+  border-radius:9px;
+  background:rgba(0,0,0,.18);
+}
+.gm-me-compact-action.overdue{border-color:rgba(170,68,75,.16);background:rgba(105,29,36,.055)}
+.gm-me-compact-action.today{border-color:rgba(196,153,69,.14);background:rgba(155,105,31,.035)}
+.gm-me-compact-action-main{min-width:0}
+.gm-me-compact-action-main small{
+  display:block;
+  margin:0 0 3px;
+  color:#6c6469;
+  font-size:5.5px;
+  font-weight:900;
+  letter-spacing:.10em;
+}
+.gm-me-compact-action-main strong{
+  display:block;
+  overflow:hidden;
+  color:#cfc7cb;
+  font-size:8px;
+  font-weight:700;
+  line-height:1.2;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.gm-me-compact-action-side{
+  display:grid;
+  justify-items:end;
+  gap:4px;
+  max-width:92px;
+}
+.gm-me-compact-action-side .gm-me-urgency{
+  padding:3px 5px;
+  font-size:5.5px;
+}
+.gm-me-compact-action-side>b{
+  color:#776d73;
+  font-size:6.5px;
+  font-weight:700;
+  white-space:nowrap;
+}
+.gm-me-lead-card-compact.overdue .gm-me-compact-action-side>b{color:#c97a7f}
+.gm-me-lead-card-compact.today .gm-me-compact-action-side>b{color:#c7a65c}
+.gm-me-card-expanded{
+  margin-top:7px;
+  padding-top:7px;
+  border-top:1px solid rgba(255,255,255,.045);
+  animation:gmMeCardOpen .16s ease-out;
+}
+@keyframes gmMeCardOpen{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+.gm-me-lead-card-compact .gm-me-card-expanded .gm-me-lead-health{margin-top:0}
+.gm-me-lead-card-compact .gm-me-card-expanded .gm-me-prob-row{margin-top:6px;padding:6px 7px}
+.gm-me-expanded-edit{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 104px;
+  gap:6px;
+  margin-top:6px;
+}
+.gm-me-expanded-edit label{
+  display:grid;
+  gap:3px;
+  color:#655d62;
+  font-size:5.5px;
+  font-weight:850;
+  letter-spacing:.05em;
+  text-transform:uppercase;
+}
+.gm-me-expanded-edit input{
+  width:100%;
+  min-height:28px;
+  padding:5px 7px;
+  border:1px solid rgba(255,255,255,.045);
+  border-radius:7px;
+  outline:0;
+  background:#0d0b0e;
+  color:#aaa0a6;
+  font-size:7px;
+}
+.gm-me-compact-buttons{
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr) 30px 34px!important;
+  gap:5px!important;
+  margin-top:7px!important;
+}
+.gm-me-compact-buttons .gm-me-icon-btn{
+  min-height:29px!important;
+  padding:5px 6px!important;
+  font-size:7px!important;
+  border-radius:8px!important;
+}
+.gm-me-expand-btn{
+  color:#9a845b!important;
+  font-size:13px!important;
+  line-height:1!important;
+}
+.gm-me-expand-btn.active{
+  color:#d0aa62!important;
+  border-color:rgba(208,170,98,.18)!important;
+  background:rgba(208,170,98,.04)!important;
+}
+.gm-me-lead-card-compact .gm-me-card-menu{margin-top:5px}
+#gmMePipelineBoard .gm-me-pipe-col:has(.gm-me-lead-card.expanded) .gm-me-pipe-list{scroll-behavior:smooth}
+@media(max-width:1100px){
+  #gmMePipelineBoard .gm-me-pipe-col{height:clamp(500px,64vh,650px)}
+}
+@media(max-width:700px){
+  #gmMePipelineBoard .gm-me-pipe-col{height:62vh;min-height:470px;max-height:620px}
+  .gm-me-compact-buttons{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 30px 34px!important}
+  .gm-me-expanded-edit{grid-template-columns:1fr}
+}
