@@ -4,7 +4,7 @@
 if(window.__gmMeDashboardV7)return;
 window.__gmMeDashboardV7=true;
 
-var app=null,data={sales:[],clients:[],settings:{monthlySalesTarget:5000000,monthlyCommissionTarget:0}},revision=0,period='',active='overview',saving=false,saveQueued=false,salesQuery='',salesProduct='',salesStatus='',clientsQuery='',clientStageFilter='',clientTempFilter='',pendingClientConversionId='',draggingClientId='',dragSourceStage='',pipelineView='kanban',pipelinePriorityOnly=false,pipelineShowArchive=false,pipelineListExpanded=false,openLeadMenuId='',expandedLeadId='',profile={name:'Mateus Menezes',role:'Gestor Comercial',photo:''};
+var app=null,data={sales:[],clients:[],settings:{monthlySalesTarget:5000000,monthlyCommissionTarget:0}},revision=0,period='',active='overview',saving=false,saveQueued=false,salesQuery='',salesProduct='',salesStatus='',clientsQuery='',clientStageFilter='',clientTempFilter='',pendingClientConversionId='',draggingClientId='',dragSourceStage='',pipelineView='kanban',pipelinePriorityOnly=false,pipelineShowArchive=false,pipelineListExpanded=false,openLeadMenuId='',expandedLeadId='',profile={name:'Mateus Menezes',role:'Gestor Comercial',photo:''},waIntegration={configured:false,missing:[],template:'',language:'pt_BR',batch:5,counts:{authorized:0,automatic:0,queued:0,sent:0,replied:0,optedOut:0}};
 var brl=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',minimumFractionDigits:0,maximumFractionDigits:0});
 var brl2=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',minimumFractionDigits:2,maximumFractionDigits:2});
 var fmtDate=new Intl.DateTimeFormat('pt-BR',{timeZone:'UTC'});
@@ -436,6 +436,45 @@ function save(){
    if(saveQueued){saveQueued=false;setTimeout(function(){save()},0)}
  });
 }
+function loadWhatsAppStatus(){
+ return api('/api/whatsapp/status').then(function(r){waIntegration=Object.assign({},waIntegration,r||{});renderWhatsAppAutomation();return waIntegration}).catch(function(){return waIntegration})
+}
+function whatsappLeadState(c){
+ if(c&&c.waOptOutAt)return {key:'out',label:'Saiu da automação'};
+ if(c&&c.waLastInboundAt)return {key:'replied',label:'Respondeu'};
+ if(c&&c.waLastOutboundAt)return {key:'sent',label:'Mensagem enviada'};
+ if(c&&c.waOptIn&&c.waAutomation)return {key:'queued',label:'Na fila automática'};
+ if(c&&c.waOptIn)return {key:'authorized',label:'WhatsApp autorizado'};
+ return {key:'off',label:'Sem autorização'};
+}
+function renderWhatsAppAutomation(){
+ var el=document.getElementById('gmMeWhatsAppAutomation');if(!el)return;
+ var c=waIntegration.counts||{},configured=!!waIntegration.configured;
+ var localAuthorized=(data.clients||[]).filter(function(x){return x.waOptIn&&!x.waOptOutAt}).length;
+ var localAutomatic=(data.clients||[]).filter(function(x){return x.waOptIn&&x.waAutomation&&!x.waOptOutAt}).length;
+ var localQueued=(data.clients||[]).filter(function(x){return x.waOptIn&&x.waAutomation&&!x.waOptOutAt&&normalizeStage(x)==='new'&&!(Number(x.waAttempts)>0)&&!x.waLastOutboundAt}).length;
+ var authorized=Number(c.authorized??localAuthorized),automatic=Number(c.automatic??localAutomatic),queued=Number(c.queued??localQueued);
+ el.classList.toggle('ready',configured);
+ el.innerHTML='<div class="gm-me-wa-main"><div class="gm-me-wa-icon">WA</div><div><small>WHATSAPP BUSINESS · API OFICIAL</small><h3>'+(configured?'Automação conectada':'Automação pronta para conectar')+'</h3><p>'+(configured?'Somente leads autorizados entram na fila. A primeira mensagem usa template aprovado e as respostas atualizam o Pipeline.':'O CRM já está preparado. Falta apenas conectar as credenciais da Meta para liberar os envios oficiais.')+'</p></div></div>'+
+ '<div class="gm-me-wa-stats"><span><b>'+authorized+'</b><small>autorizados</small></span><span><b>'+automatic+'</b><small>automáticos</small></span><span class="'+(queued?'hot':'')+'"><b>'+queued+'</b><small>na fila</small></span><span><b>'+Number(c.replied||0)+'</b><small>responderam</small></span></div>'+
+ '<div class="gm-me-wa-actions"><span class="gm-me-wa-status '+(configured?'online':'offline')+'"><i></i>'+(configured?'API oficial conectada':'Aguardando Meta')+'</span><button type="button" class="gm-me-btn '+(configured?'primary':'ghost')+'" id="gmMeWaRun" '+(configured?'':'disabled')+'>Processar fila agora</button></div>';
+}
+function sendWhatsAppOfficial(clientId){
+ var c=data.clients.find(function(x){return x.id===clientId});if(!c)return;
+ if(!c.waOptIn||c.waOptOutAt){toast('Este lead não possui autorização ativa para mensagem automática.',true);return}
+ setLoading(true);
+ api('/api/whatsapp/send',{method:'POST',body:JSON.stringify({clientId:clientId})}).then(function(){
+   toast('Mensagem enviada pela API oficial do WhatsApp.');
+   return load();
+ }).then(loadWhatsAppStatus).catch(function(e){toast(e.message,true)}).finally(function(){setLoading(false)})
+}
+function runWhatsAppQueue(){
+ setLoading(true);
+ api('/api/whatsapp/run',{method:'POST',body:'{}'}).then(function(r){
+   toast((Number(r.sent)||0)+' mensagem'+(Number(r.sent)===1?' enviada':'s enviadas')+' da fila.');
+   return load();
+ }).then(loadWhatsAppStatus).catch(function(e){toast(e.message,true)}).finally(function(){setLoading(false)})
+}
 function metrics(){
  var sales=filteredSales(),sold=sales.reduce(function(a,s){return a+num(s.credit)},0),expected=sales.reduce(function(a,s){return a+commissionExpectedFor(s)},0),received=sales.reduce(function(a,s){return a+num(s.commissionReceived)},0),qty=sales.reduce(function(a,s){return a+Math.max(1,num(s.qty)||1)},0);
  return {sales:sales,sold:sold,expected:expected,received:received,qty:qty,ticket:sales.length?sold/sales.length:0,clients:data.clients.length};
@@ -632,7 +671,7 @@ function leadCardHtml(c){
    '<div class="gm-me-compact-meta"><span class="gm-me-compact-prob">'+prob+'%</span><span>'+days+'d na etapa</span>'+(stale?'<span class="stale '+stale+'">'+inactive+'d sem atividade</span>':'')+'</div>'+
    '<div class="gm-me-compact-action '+a+'"><div class="gm-me-compact-action-main"><small>PRÓXIMA AÇÃO</small><strong>'+esc(actionLabel)+'</strong></div><div class="gm-me-compact-action-side"><span class="gm-me-urgency '+a+'">'+esc(pipelineUrgencyLabel(a))+'</span><b>'+esc(schedule)+'</b></div></div>'+
    (expanded?'<div class="gm-me-card-expanded">'+
-     '<div class="gm-me-lead-health"><span>'+esc(c.product||'Modalidade não definida')+'</span>'+(c.origin?'<span>'+esc(c.origin)+'</span>':'')+'<span class="stage-age">'+days+'d na etapa</span>'+(stale?'<span class="stale '+stale+'">Sem atividade '+inactive+'d</span>':'')+'</div>'+
+     '<div class="gm-me-lead-health"><span>'+esc(c.product||'Modalidade não definida')+'</span>'+(c.origin?'<span>'+esc(c.origin)+'</span>':'')+'<span class="stage-age">'+days+'d na etapa</span>'+(stale?'<span class="stale '+stale+'">Sem atividade '+inactive+'d</span>':'')+'<span class="gm-me-wa-lead-state '+whatsappLeadState(c).key+'">'+esc(whatsappLeadState(c).label)+'</span></div>'+
      '<div class="gm-me-prob-row"><span>Chance</span><select data-inline-prob="'+esc(c.id)+'">'+probabilityOptions(prob)+'</select><div class="gm-me-prob-track"><i style="width:'+prob+'%"></i></div><b>'+prob+'%</b></div>'+
      '<div class="gm-me-expanded-edit"><label>Próxima ação<input class="gm-me-inline-action" data-inline-action="'+esc(c.id)+'" value="'+esc(c.nextAction||'')+'" placeholder="Definir próxima ação"></label><label>Data<input type="date" data-inline-date="'+esc(c.id)+'" value="'+esc(c.nextContact||'')+'"></label></div>'+
    '</div>':'')+
@@ -646,6 +685,7 @@ function leadCardHtml(c){
      (isOpenLead(c)?'<button type="button" data-mark-contacted="'+esc(c.id)+'">✓ Registrar contato</button>':'')+
      '<button type="button" data-edit-client="'+esc(c.id)+'">Editar detalhes</button>'+
      '<button type="button" data-copy-followup="'+esc(c.id)+'">Sugestão de follow-up</button>'+
+     (c.waOptIn&&!c.waOptOutAt?'<button type="button" class="gm-me-wa-menu-send" data-wa-send="'+esc(c.id)+'">Enviar pela API oficial</button>':'')+
      (isOpenLead(c)?'<div class="gm-me-card-menu-label">AÇÃO RÁPIDA</div><button type="button" data-quick-action="today" data-client="'+esc(c.id)+'">Ligar hoje</button><button type="button" data-quick-action="tomorrow" data-client="'+esc(c.id)+'">Cobrar amanhã</button><button type="button" data-quick-action="simulation" data-client="'+esc(c.id)+'">Enviar simulação</button><button type="button" data-quick-action="friday" data-client="'+esc(c.id)+'">Retornar sexta</button><button type="button" class="danger" data-lose-client="'+esc(c.id)+'">Marcar como perdido</button>':'')+
    '</div>'+
    (isOpenLead(c)?'<div class="gm-me-mobile-stage-nav"><button type="button" '+(!prev?'disabled':'')+' data-move-prev="'+esc(c.id)+'">← Etapa anterior</button><button type="button" data-move-next="'+esc(c.id)+'">'+(stageId==='closing'?'Fechar':'Próxima etapa')+' →</button></div>':'')+
@@ -653,6 +693,7 @@ function leadCardHtml(c){
 }
 function renderClients(){
  var rows=filteredClients(),m=pipelineMetrics();
+ renderWhatsAppAutomation();
  var summary=document.getElementById('gmMeClientsSummary');
  if(summary)summary.innerHTML=
    '<span data-kpi="active"><small>LEADS ATIVOS</small><b>'+m.open+'</b><em>em acompanhamento</em></span>'+
@@ -710,7 +751,7 @@ function renderClients(){
  var body=document.getElementById('gmMeClientsBody');
  if(body)body.innerHTML=rows.length?rows.map(function(c){
   var phone=String(c.phone||'').replace(/\D/g,''),st=stageMeta(normalizeStage(c)),temp=PIPELINE_TEMPS[normalizeTemp(c)],a=actionState(c);
-  return '<tr class="gm-me-client-row '+a+'"><td><strong>'+esc(c.name||'Lead')+'</strong><div class="muted">'+temp.icon+' '+esc(temp.label)+(c.origin?' · '+esc(c.origin):'')+'</div></td><td>'+esc(c.phone||'—')+'</td><td>'+esc(c.product||'—')+'</td><td class="money">'+esc(brl2.format(num(c.credit)))+'<div class="muted">'+normalizeProbability(c)+'% · '+esc(brl2.format(num(c.credit)*normalizeProbability(c)/100))+' provável</div></td><td><span class="gm-me-chip '+clientStatusClass(c.status)+'">'+esc(st.label)+'</span><div class="muted">'+stageDays(c)+'d na etapa</div></td><td><strong>'+esc(c.nextAction||'—')+'</strong><div class="muted">'+esc(c.nextContact?dateLabel(c.nextContact)+(c.nextContactTime?' · '+c.nextContactTime:''):'Sem data')+'</div></td><td class="muted">'+esc(c.note||c.lossReason||'—')+'</td><td><div class="gm-me-actions">'+(phone?'<button class="gm-me-icon-btn" data-whatsapp="'+esc(phone)+'">WhatsApp</button>':'')+'<button class="gm-me-icon-btn" data-edit-client="'+esc(c.id)+'">Abrir</button><button class="gm-me-icon-btn" data-copy-followup="'+esc(c.id)+'">Follow-up</button></div></td></tr>';
+  return '<tr class="gm-me-client-row '+a+'"><td><strong>'+esc(c.name||'Lead')+'</strong><div class="muted">'+temp.icon+' '+esc(temp.label)+(c.origin?' · '+esc(c.origin):'')+'</div></td><td>'+esc(c.phone||'—')+'</td><td>'+esc(c.product||'—')+'</td><td class="money">'+esc(brl2.format(num(c.credit)))+'<div class="muted">'+normalizeProbability(c)+'% · '+esc(brl2.format(num(c.credit)*normalizeProbability(c)/100))+' provável</div></td><td><span class="gm-me-chip '+clientStatusClass(c.status)+'">'+esc(st.label)+'</span><div class="muted">'+stageDays(c)+'d na etapa</div></td><td><strong>'+esc(c.nextAction||'—')+'</strong><div class="muted">'+esc(c.nextContact?dateLabel(c.nextContact)+(c.nextContactTime?' · '+c.nextContactTime:''):'Sem data')+'</div></td><td class="muted">'+esc(c.note||c.lossReason||'—')+'</td><td><div class="gm-me-actions">'+(phone?'<button class="gm-me-icon-btn" data-whatsapp="'+esc(phone)+'">Abrir WhatsApp</button>':'')+(c.waOptIn&&!c.waOptOutAt?'<button class="gm-me-icon-btn gm-me-action-whatsapp" data-wa-send="'+esc(c.id)+'">Enviar oficial</button>':'')+'<button class="gm-me-icon-btn" data-edit-client="'+esc(c.id)+'">Abrir</button><button class="gm-me-icon-btn" data-copy-followup="'+esc(c.id)+'">Follow-up</button></div></td></tr>';
  }).join(''):'<tr><td colspan="8"><div class="gm-me-empty">Nenhum lead encontrado com esses filtros.</div></td></tr>';
  var listToggle=document.getElementById('gmMeListToggle');if(listToggle)listToggle.textContent=pipelineListExpanded?'Ocultar base completa':'Ver base completa';
 }
@@ -804,6 +845,7 @@ function openModal(type,item){
    '<div class="gm-me-field"><label>Data do próximo contato</label><input class="gm-me-input" name="nextContact" type="date" value="'+esc(item.nextContact||'')+'"></div>'+
    '<div class="gm-me-field"><label>Horário</label><input class="gm-me-input" name="nextContactTime" type="time" value="'+esc(item.nextContactTime||'')+'"></div>'+
    '<div class="gm-me-field full"><div class="gm-me-quick-actions"><small>ATALHOS DE FOLLOW-UP</small><div><button type="button" class="gm-me-chip-btn" data-form-quick="today">Ligar hoje</button><button type="button" class="gm-me-chip-btn" data-form-quick="tomorrow">Cobrar amanhã</button><button type="button" class="gm-me-chip-btn" data-form-quick="simulation">Enviar simulação</button><button type="button" class="gm-me-chip-btn" data-form-quick="friday">Retornar sexta</button></div></div></div>'+
+   '<div class="gm-me-field full"><div class="gm-me-wa-consent"><div class="gm-me-wa-consent-head"><div><small>WHATSAPP AUTOMÁTICO · CONSENTIMENTO</small><strong>Contato pela API oficial</strong><p>Só marque quando o lead realmente autorizou receber mensagens no WhatsApp.</p></div><span class="gm-me-wa-legal">OPT-IN</span></div><label class="gm-me-wa-check"><input type="checkbox" name="waOptIn" '+(item.waOptIn&&!item.waOptOutAt?'checked':'')+'><span><b>Este lead autorizou contato pelo WhatsApp</b><small>Registra o consentimento na base e libera o envio oficial.</small></span></label><div class="gm-me-wa-consent-grid"><label>Origem do consentimento<input class="gm-me-input" name="waOptInSource" placeholder="Ex.: formulário, indicação, conversa presencial" value="'+esc(item.waOptInSource||'')+'"></label><label class="gm-me-wa-check compact"><input type="checkbox" name="waAutomation" '+(item.waAutomation&&!item.waOptOutAt?'checked':'')+'><span><b>Incluir na fila automática</b><small>Uma primeira mensagem automática; depois a resposta entra no Pipeline.</small></span></label></div>'+(item.waOptOutAt?'<div class="gm-me-wa-optout">Este contato pediu para sair da automação em '+esc(new Date(item.waOptOutAt).toLocaleString('pt-BR'))+'. Reative somente com novo consentimento explícito.</div>':'')+'</div></div>'+
    '<div class="gm-me-field full"><label>Observação</label><textarea class="gm-me-textarea" name="note" placeholder="O que foi conversado, objeções, contexto e próximos passos...">'+esc(item.note||'')+'</textarea></div>'+
    (item.id?'<div class="gm-me-field full"><div class="gm-me-followup-assistant"><div><small>ASSISTENTE DE FOLLOW-UP</small><strong>Sugestão pronta com base neste lead</strong><p>'+esc(suggestion)+'</p></div><button type="button" class="gm-me-btn ghost" data-copy-followup="'+esc(item.id)+'">Copiar mensagem</button></div></div>':'')+
    '</div>'+historyHtml+'<div class="gm-me-modal-actions"><button type="button" class="gm-me-btn ghost" data-close-modal>Cancelar</button><button type="submit" class="gm-me-btn primary">Salvar lead</button></div></form>';
@@ -844,7 +886,19 @@ function submitForm(form){
  }else{
   obj.id=editId||id();obj.credit=Math.max(0,moneyNum(obj.credit));obj.stage=normalizeStage(obj);obj.temperature=normalizeTemp(obj);obj.probability=Math.max(0,Math.min(100,Math.round(num(obj.probability)||defaultProbability(obj.stage))));obj.status=stageStatus(obj.stage);
   obj.origin=String(obj.origin||'');obj.lossReason=String(obj.lossReason||'');obj.nextAction=String(obj.nextAction||'');obj.nextContact=String(obj.nextContact||'');obj.nextContactTime=String(obj.nextContactTime||'');obj.lastContact=String(obj.lastContact||'');
+  obj.waOptIn=fd.get('waOptIn')==='on';obj.waAutomation=fd.get('waAutomation')==='on';obj.waOptInSource=String(obj.waOptInSource||'').slice(0,180);
+  if(obj.waAutomation&&!obj.waOptIn){toast('Para ativar a automação, confirme primeiro que o lead autorizou contato pelo WhatsApp.',true);return}
   var current=data.clients.find(function(x){return x.id===editId}),now=nowIso();
+  var waCarry=['waStatus','waLastOutboundAt','waLastInboundAt','waConversationOpenUntil','waLastMessageId','waAttempts','waLastError','waDeliveryStatus'];
+  if(current)waCarry.forEach(function(k){obj[k]=current[k]||((k==='waAttempts')?0:'')});
+  if(obj.waOptIn){
+    obj.waOptInAt=(current&&current.waOptInAt)||now;
+    obj.waOptOutAt='';
+    if(!obj.waOptInSource)obj.waOptInSource=(current&&current.waOptInSource)||'Registro manual no CRM';
+  }else{
+    obj.waAutomation=false;obj.waOptInAt='';
+    obj.waOptOutAt=current&&current.waOptIn?now:(current&&current.waOptOutAt)||'';
+  }
   if(obj.stage==='lost'&&!obj.lossReason){toast('Escolha o motivo da perda.',true);return}
   if(current){
     obj.history=Array.isArray(current.history)?current.history.slice():[];
@@ -899,6 +953,7 @@ function build(){
    '<section class="gm-me-view" id="gmMeView-commission"><div class="gm-me-section-head"><div><h2>Comissões</h2><p>Primeiro, quanto entra no caixa. Depois, os detalhes técnicos da sua comissão de 2,2%.</p></div></div><div class="gm-me-section-label"><span>FLUXO DE RECEBIMENTO</span><small>Projeção baseada na diluição de cada venda</small></div><div class="gm-me-summary-grid gm-me-summary-grid-4" id="gmMeCommissionCashflow"></div><div class="gm-me-table-wrap"><table class="gm-me-table"><thead><tr><th>Mês</th><th>Comissão no mês</th><th>Líquido estimado</th><th>Vendas contribuindo</th></tr></thead><tbody id="gmMeMonthlyCommissionBody"></tbody></table></div><div class="gm-me-section-head gm-me-commission-detail-head"><div><h2>Visão acumulada das vendas</h2><p>Totais originais preservados: comissão gerada, recebida e saldo a receber.</p></div></div><div class="gm-me-summary-grid" id="gmMeCommissionSummary"></div><div class="gm-me-table-wrap"><table class="gm-me-table"><thead><tr><th>Mês da venda</th><th>Vendas</th><th>Bruto previsto</th><th>Recebido</th><th>A receber</th><th>Recebimento</th></tr></thead><tbody id="gmMeCommissionBody"></tbody></table></div><div class="gm-me-section-head gm-me-commission-detail-head"><div><h2>Diluição automática por venda</h2><p>Detalhamento técnico; as parcelas abaixo fecham exatamente a comissão de gestor de 2,2%.</p></div></div><div class="gm-me-table-wrap"><table class="gm-me-table"><thead><tr><th>Data</th><th>Cliente</th><th>Crédito</th><th>Condição</th><th>Comissão 2,2%</th><th>Diluição</th></tr></thead><tbody id="gmMeCommissionSalesBody"></tbody></table></div></section>'+
    '<section class="gm-me-view" id="gmMeView-clients"><div class="gm-me-pipeline-hero"><div><span>CRM PESSOAL · FUNIL COMERCIAL</span><h2>Meu Pipeline</h2><p>Priorize quem precisa de ação, acompanhe o potencial em aberto e avance cada oportunidade até o fechamento.</p></div><button class="gm-me-btn primary gm-me-new-lead-btn" data-add-client>+ Novo lead</button></div>'+
    '<div class="gm-me-pipeline-smart" id="gmMePipelineSmartSummary"></div>'+
+   '<div class="gm-me-whatsapp-automation" id="gmMeWhatsAppAutomation"></div>'+
    '<div class="gm-me-inline-summary gm-me-inline-summary-6 gm-me-pipeline-kpis" id="gmMeClientsSummary"></div>'+
    '<div class="gm-me-pipeline-controls"><div class="gm-me-view-switch"><button type="button" class="active" data-pipeline-view="kanban">Kanban</button><button type="button" data-pipeline-view="funnel">Funil</button><button type="button" data-pipeline-view="list">Lista</button></div><div class="gm-me-pipeline-control-actions"><button type="button" class="gm-me-control-btn" id="gmMePriorityToggle">Minha prioridade hoje</button><button type="button" class="gm-me-control-btn" id="gmMeArchiveToggle">Arquivados</button></div></div>'+
    '<div class="gm-me-filterbar gm-me-pipeline-filters"><input class="gm-me-input" id="gmMeClientsSearch" placeholder="Buscar nome, telefone, origem, histórico, objeção..."><select class="gm-me-select" id="gmMeStageFilter"><option value="">Todas as etapas</option><option value="new">Novo Lead</option><option value="contact">Contato feito</option><option value="meeting">Reunião agendada</option><option value="proposal">Proposta enviada</option><option value="negotiation">Negociação</option><option value="closing">Vai fechar</option><option value="won">Fechado</option><option value="lost">Perdido</option></select><select class="gm-me-select" id="gmMeTempFilter"><option value="">Todas as temperaturas</option><option value="hot">🔥 Quentes</option><option value="warm">🟡 Mornos</option><option value="nurture">🔵 Nutrição</option><option value="cold">⚫ Parados</option></select></div>'+
@@ -934,6 +989,8 @@ function build(){
   if(t.id==='gmMePriorityToggle'){pipelinePriorityOnly=!pipelinePriorityOnly;renderClients();return}
   if(t.id==='gmMeArchiveToggle'){pipelineShowArchive=!pipelineShowArchive;if(pipelineShowArchive)pipelinePriorityOnly=false;renderClients();return}
   if(t.id==='gmMeListToggle'){pipelineListExpanded=!pipelineListExpanded;renderClients();return}
+  if(t.id==='gmMeWaRun'){runWhatsAppQueue();return}
+  if(t.dataset.waSend){sendWhatsAppOfficial(t.dataset.waSend);return}
   if(t.dataset.cardMenu){openLeadMenuId=openLeadMenuId===t.dataset.cardMenu?'':t.dataset.cardMenu;renderClients();return}
   if(t.dataset.formQuick){
     var qf=t.closest('#gmMeForm[data-type="client"]'),cfg=quickActionConfig(t.dataset.formQuick);
@@ -1045,7 +1102,7 @@ function load(){
  setLoading(true);
  return api('/api/me').then(function(r){data=r.data||data;revision=r.revision||0;normalize();render()}).catch(function(e){toast(e.message,true)}).finally(function(){setLoading(false)})
 }
-function open(){build();app.classList.add('open');app.setAttribute('aria-hidden','false');document.body.style.overflow='hidden';load();loadProfile()}
+function open(){build();app.classList.add('open');app.setAttribute('aria-hidden','false');document.body.style.overflow='hidden';load();loadProfile();loadWhatsAppStatus()}
 function close(){if(!app)return;app.classList.remove('open');app.setAttribute('aria-hidden','true');document.body.style.overflow=''}
 function installNav(){
  var existing=document.getElementById('gmMeNavV3');
@@ -1090,7 +1147,7 @@ function installNav(){
 async function boot(){
  try{var r=await api('/api/session');if(r.role!=='gestor')return}catch(e){return}
  document.querySelectorAll('link[href*="me-dashboard-20261118.css"]').forEach(function(el){el.remove()});
- var link=document.createElement('link');link.rel='stylesheet';link.href='/me-dashboard-v7-20261118.css?v=22-pipeline-compact';document.head.appendChild(link);
+ var link=document.createElement('link');link.rel='stylesheet';link.href='/me-dashboard-v7-20261118.css?v=23-whatsapp-automation';document.head.appendChild(link);
  build();installNav();setInterval(installNav,1800);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
