@@ -18,6 +18,211 @@ function json(status, body, headers = {}) {
     'x-content-type-options':'nosniff', ...headers
   }});
 }
+
+const WHATSAPP_GRAPH_VERSION='v27.0';
+const WHATSAPP_STOP_WORDS=['SAIR','PARAR','STOP','CANCELAR','REMOVER','NAO QUERO','NAO TENHO INTERESSE'];
+function whatsappConfig(env){
+  const missing=[];
+  ['WHATSAPP_ACCESS_TOKEN','WHATSAPP_PHONE_NUMBER_ID','WHATSAPP_VERIFY_TOKEN','WHATSAPP_APP_SECRET','WHATSAPP_DEFAULT_TEMPLATE'].forEach(k=>{if(!env[k])missing.push(k)});
+  return {
+    configured:missing.length===0,
+    missing,
+    template:String(env.WHATSAPP_DEFAULT_TEMPLATE||''),
+    language:String(env.WHATSAPP_DEFAULT_TEMPLATE_LANG||'pt_BR'),
+    batch:Math.max(1,Math.min(10,Number(env.WHATSAPP_AUTOMATION_BATCH)||5))
+  };
+}
+function normalizeWhatsAppPhone(value){
+  let d=String(value||'').replace(/\D/g,'');
+  if(d.startsWith('00'))d=d.slice(2);
+  if((d.length===10||d.length===11)&&!d.startsWith('55'))d='55'+d;
+  return /^\d{12,15}$/.test(d)?d:'';
+}
+function normalizeWhatsAppText(value){
+  return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase().replace(/\s+/g,' ');
+}
+function isWhatsAppOptOut(value){
+  const t=normalizeWhatsAppText(value);
+  return WHATSAPP_STOP_WORDS.some(w=>t===w||t.startsWith(w+' '));
+}
+function isoDateBrazil(){
+  try{return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}
+  catch{return new Date().toISOString().slice(0,10)}
+}
+function hex(bytes){return [...new Uint8Array(bytes)].map(b=>b.toString(16).padStart(2,'0')).join('')}
+async function verifyWhatsAppSignature(raw,signature,env){
+  if(!env.WHATSAPP_APP_SECRET||!signature||!signature.startsWith('sha256='))return false;
+  const key=await crypto.subtle.importKey('raw',encoder.encode(env.WHATSAPP_APP_SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const expected='sha256='+hex(await crypto.subtle.sign('HMAC',key,encoder.encode(raw)));
+  if(expected.length!==signature.length)return false;
+  let diff=0;for(let i=0;i<expected.length;i++)diff|=expected.charCodeAt(i)^signature.charCodeAt(i);
+  return diff===0;
+}
+async function sendWhatsAppTemplate(env,to,templateName){
+  const cfg=whatsappConfig(env);
+  if(!cfg.configured)throw new HttpError(503,'WhatsApp oficial ainda não está configurado');
+  const phone=normalizeWhatsAppPhone(to);
+  if(!phone)throw new HttpError(400,'Telefone inválido para WhatsApp');
+  const name=String(templateName||cfg.template).trim();
+  if(!name)throw new HttpError(503,'Template do WhatsApp não configurado');
+  const res=await fetch('https://graph.facebook.com/'+WHATSAPP_GRAPH_VERSION+'/'+encodeURIComponent(env.WHATSAPP_PHONE_NUMBER_ID)+'/messages',{
+    method:'POST',
+    headers:{'Authorization':'Bearer '+env.WHATSAPP_ACCESS_TOKEN,'Content-Type':'application/json'},
+    body:JSON.stringify({messaging_product:'whatsapp',recipient_type:'individual',to:phone,type:'template',template:{name,language:{code:cfg.language}}})
+  });
+  let body={};try{body=await res.json()}catch{}
+  if(!res.ok){
+    const msg=body?.error?.message||('Falha ao enviar mensagem no WhatsApp ('+res.status+')');
+    throw new HttpError(res.status===429?429:502,msg);
+  }
+  return {id:String(body?.messages?.[0]?.id||''),to:phone};
+}
+async function mutatePersonalData(env,mutator){
+  for(let attempt=0;attempt<4;attempt++){
+    const doc=await readDoc(env,'personal-me');
+    const base=doc?.data||{sales:[],clients:[],settings:{monthlySalesTarget:5000000,monthlyCommissionTarget:0}};
+    const next=structuredClone(base);
+    const result=await mutator(next);
+    if(result===false)return {changed:false,data:base,revision:doc?.revision||0};
+    const cleaned=cleanPersonalData(next);
+    if(await writeDoc(env,'personal-me',{data:cleaned},doc?doc.revision:null))return {changed:true,data:cleaned,revision:(doc?.revision||0)+1,result};
+  }
+  throw new HttpError(409,'O Pipeline mudou durante a automação. Tente novamente.');
+}
+function whatsAppHistory(client,text,type='whatsapp'){
+  const history=Array.isArray(client.history)?client.history:[];
+  client.history=[{date:new Date().toISOString(),text:String(text||'').slice(0,500),type},...history].slice(0,60);
+}
+async function markWhatsAppSendResult(env,clientId,result,error){
+  return mutatePersonalData(env,data=>{
+    const c=(data.clients||[]).find(x=>x.id===clientId);if(!c)return false;
+    c.waAttempts=Math.max(0,Number(c.waAttempts)||0)+1;
+    c.updatedAt=new Date().toISOString();
+    if(error){
+      c.waStatus='error';c.waLastError=String(error.message||error).slice(0,500);
+      whatsAppHistory(c,'WhatsApp automático: falha no envio · '+c.waLastError,'whatsapp-error');
+    }else{
+      c.waStatus='sent';c.waLastError='';c.waLastOutboundAt=new Date().toISOString();c.waLastMessageId=String(result?.id||'');
+      if(String(c.stage||'new')==='new'){c.stage='contact';c.status='Em acompanhamento';c.probability=Math.max(Number(c.probability)||0,20);c.stageEnteredAt=new Date().toISOString()}
+      c.lastContact=isoDateBrazil();
+      whatsAppHistory(c,'Mensagem enviada pela API oficial do WhatsApp'+(c.stage==='contact'?' · Contato feito':''),'whatsapp-sent');
+    }
+    return true;
+  });
+}
+async function sendWhatsAppForClient(env,clientId){
+  const doc=await readDoc(env,'personal-me');
+  const c=doc?.data?.clients?.find(x=>x.id===clientId);
+  if(!c)throw new HttpError(404,'Lead não encontrado');
+  if(!c.waOptIn||c.waOptOutAt)throw new HttpError(400,'Este lead não possui autorização ativa para contato automático no WhatsApp');
+  if(!normalizeWhatsAppPhone(c.phone))throw new HttpError(400,'Informe um WhatsApp válido para este lead');
+  try{
+    const result=await sendWhatsAppTemplate(env,c.phone);
+    await markWhatsAppSendResult(env,clientId,result,null);
+    return {ok:true,messageId:result.id};
+  }catch(error){
+    await markWhatsAppSendResult(env,clientId,null,error).catch(()=>{});
+    throw error;
+  }
+}
+async function runWhatsAppAutomation(env){
+  const cfg=whatsappConfig(env);
+  if(!cfg.configured)return {ok:false,configured:false,sent:0,reason:'missing-config'};
+  const doc=await readDoc(env,'personal-me');
+  const clients=doc?.data?.clients||[];
+  const queue=clients.filter(c=>
+    c&&c.waOptIn===true&&c.waAutomation===true&&!c.waOptOutAt&&
+    String(c.stage||'new')==='new'&&!(Number(c.waAttempts)>0)&&
+    !c.waLastOutboundAt&&normalizeWhatsAppPhone(c.phone)
+  ).slice(0,cfg.batch);
+  let sent=0,failed=0;
+  for(const c of queue){
+    try{await sendWhatsAppForClient(env,c.id);sent++}
+    catch(error){failed++;console.error('WhatsApp automation send failed',c.id,error?.message||error)}
+  }
+  return {ok:true,configured:true,queued:queue.length,sent,failed};
+}
+async function routeWhatsAppStatus(req,env){
+  const user=await session(req,env);
+  if(!user)return json(401,{error:'Faça login para continuar'});
+  if(user.role!=='gestor')return json(403,{error:'Área exclusiva do gestor'});
+  if(req.method!=='GET')return json(405,{error:'Método não permitido'});
+  const cfg=whatsappConfig(env),doc=await readDoc(env,'personal-me'),clients=doc?.data?.clients||[];
+  return json(200,{
+    configured:cfg.configured,missing:cfg.missing,template:cfg.template,language:cfg.language,batch:cfg.batch,
+    counts:{
+      authorized:clients.filter(c=>c.waOptIn&&!c.waOptOutAt).length,
+      automatic:clients.filter(c=>c.waOptIn&&c.waAutomation&&!c.waOptOutAt).length,
+      queued:clients.filter(c=>c.waOptIn&&c.waAutomation&&!c.waOptOutAt&&String(c.stage||'new')==='new'&&!(Number(c.waAttempts)>0)&&!c.waLastOutboundAt&&normalizeWhatsAppPhone(c.phone)).length,
+      sent:clients.filter(c=>c.waLastOutboundAt).length,
+      replied:clients.filter(c=>c.waLastInboundAt).length,
+      optedOut:clients.filter(c=>c.waOptOutAt).length
+    }
+  });
+}
+async function routeWhatsAppSend(req,env){
+  const user=await session(req,env);
+  if(!user)return json(401,{error:'Faça login para continuar'});
+  if(user.role!=='gestor')return json(403,{error:'Área exclusiva do gestor'});
+  if(req.method!=='POST')return json(405,{error:'Método não permitido'});
+  const body=await parse(req),clientId=String(body?.clientId||'');
+  if(!clientId||clientId.length>200)return json(400,{error:'Lead inválido'});
+  const result=await sendWhatsAppForClient(env,clientId);
+  return json(200,result);
+}
+async function routeWhatsAppRun(req,env){
+  const user=await session(req,env);
+  if(!user)return json(401,{error:'Faça login para continuar'});
+  if(user.role!=='gestor')return json(403,{error:'Área exclusiva do gestor'});
+  if(req.method!=='POST')return json(405,{error:'Método não permitido'});
+  return json(200,await runWhatsAppAutomation(env));
+}
+async function routeWhatsAppWebhook(req,env,url){
+  if(req.method==='GET'){
+    const mode=url.searchParams.get('hub.mode'),token=url.searchParams.get('hub.verify_token'),challenge=url.searchParams.get('hub.challenge')||'';
+    if(mode==='subscribe'&&token&&token===String(env.WHATSAPP_VERIFY_TOKEN||''))return new Response(challenge,{status:200,headers:{'content-type':'text/plain; charset=utf-8'}});
+    return json(403,{error:'Verificação do webhook recusada'});
+  }
+  if(req.method!=='POST')return json(405,{error:'Método não permitido'});
+  const raw=await req.text();
+  if(!(await verifyWhatsAppSignature(raw,req.headers.get('x-hub-signature-256')||'',env)))return json(401,{error:'Assinatura do webhook inválida'});
+  let payload;try{payload=JSON.parse(raw)}catch{return json(400,{error:'Webhook inválido'})}
+  const changes=[];
+  for(const entry of payload?.entry||[])for(const item of entry?.changes||[]){
+    const value=item?.value||{};
+    for(const msg of value.messages||[])changes.push({kind:'message',msg});
+    for(const st of value.statuses||[])changes.push({kind:'status',st});
+  }
+  for(const change of changes){
+    if(change.kind==='message'){
+      const msg=change.msg,from=normalizeWhatsAppPhone(msg?.from),text=String(msg?.text?.body||msg?.button?.text||msg?.interactive?.button_reply?.title||'').trim();
+      if(!from)continue;
+      await mutatePersonalData(env,data=>{
+        const c=(data.clients||[]).find(x=>normalizeWhatsAppPhone(x.phone)===from);if(!c)return false;
+        const now=new Date(),out=isWhatsAppOptOut(text);
+        c.waLastInboundAt=now.toISOString();c.waConversationOpenUntil=new Date(now.getTime()+24*3600000).toISOString();c.lastContact=isoDateBrazil();c.updatedAt=now.toISOString();
+        if(out){
+          c.waOptIn=false;c.waAutomation=false;c.waStatus='opted_out';c.waOptOutAt=now.toISOString();
+          whatsAppHistory(c,'Lead pediu para sair dos contatos automáticos pelo WhatsApp.','whatsapp-optout');
+        }else{
+          c.waStatus='replied';c.waLastError='';
+          if(String(c.stage||'new')==='new'){c.stage='contact';c.status='Em acompanhamento';c.probability=Math.max(Number(c.probability)||0,20);c.stageEnteredAt=now.toISOString()}
+          whatsAppHistory(c,'Resposta recebida no WhatsApp'+(text?' · '+text.slice(0,220):''),'whatsapp-in');
+        }
+        return true;
+      }).catch(error=>console.error('WhatsApp inbound update failed',error));
+    }else{
+      const st=change.st,id=String(st?.id||'');if(!id)continue;
+      await mutatePersonalData(env,data=>{
+        const c=(data.clients||[]).find(x=>String(x.waLastMessageId||'')===id);if(!c)return false;
+        c.waDeliveryStatus=String(st?.status||'').slice(0,40);c.updatedAt=new Date().toISOString();
+        if(st?.errors?.length)c.waLastError=String(st.errors[0]?.title||st.errors[0]?.message||'Falha reportada pelo WhatsApp').slice(0,500);
+        return true;
+      }).catch(()=>{});
+    }
+  }
+  return json(200,{ok:true});
+}
 function b64(bytes) {
   let s='';
   for(const byte of bytes) s+=String.fromCharCode(byte);
@@ -411,7 +616,20 @@ function cleanPersonalData(input) {
       updatedAt,
       archivedAt,
       history,
-      note:cleanText(x.note,2000)
+      note:cleanText(x.note,2000),
+      waOptIn:x.waOptIn===true,
+      waOptInAt:cleanText(x.waOptInAt,50),
+      waOptInSource:cleanText(x.waOptInSource,180),
+      waAutomation:x.waAutomation===true&&x.waOptIn===true&&!x.waOptOutAt,
+      waStatus:cleanText(x.waStatus,40),
+      waLastOutboundAt:cleanText(x.waLastOutboundAt,50),
+      waLastInboundAt:cleanText(x.waLastInboundAt,50),
+      waConversationOpenUntil:cleanText(x.waConversationOpenUntil,50),
+      waLastMessageId:cleanText(x.waLastMessageId,250),
+      waAttempts:Math.max(0,Math.min(1000,Math.round(Number(x.waAttempts)||0))),
+      waLastError:cleanText(x.waLastError,500),
+      waOptOutAt:cleanText(x.waOptOutAt,50),
+      waDeliveryStatus:cleanText(x.waDeliveryStatus,40)
     };
   });
   const settings=input.settings&&typeof input.settings==='object'?input.settings:{};
@@ -698,8 +916,8 @@ async function routeCoaching(req,env) {
   return json(200,{revision:doc.revision+1,tasks});
 }
 export default {
-  async fetch(req,env) {
-    const path=new URL(req.url).pathname;
+  async fetch(req,env,ctx) {
+    const url=new URL(req.url),path=url.pathname;
     if(!path.startsWith('/api/')) {
       const response=await env.ASSETS.fetch(req);
       if(req.method!=='GET'||!response.ok||!(response.headers.get('content-type')||'').includes('text/html')) return response;
@@ -707,7 +925,7 @@ export default {
       let premium='';
       if(!html.includes('ranking-executivo-20261113.js')) premium+='<script defer src="/ranking-executivo-20261113.js?v=premium-v4"></script>';
       if(!html.includes('month-close-alert-20261117.js')) premium+='<script defer src="/month-close-alert-20261117.js?v=month-close-v1"></script>';
-      if(!html.includes('me-dashboard-v7-20261118.js')) premium+='<script defer src="/me-dashboard-v7-20261118.js?v=me-v22-pipeline-compact"></script>';
+      if(!html.includes('me-dashboard-v7-20261118.js')) premium+='<script defer src="/me-dashboard-v7-20261118.js?v=me-v23-whatsapp-automation"></script>';
       if(premium) {
         if(/<\/body>/i.test(html))html=html.replace(/<\/body>/i,premium+'\n</body>');
         else html+=premium;
@@ -717,7 +935,7 @@ export default {
       headers.delete('content-encoding');
       headers.set('cache-control','no-store');
       headers.set('x-gm-ranking-version','premium-v4-20261113');
-      headers.set('x-gm-me-version','me-v22-pipeline-compact-20261203');
+      headers.set('x-gm-me-version','me-v23-whatsapp-automation-20261203');
       return new Response(html,{status:response.status,statusText:response.statusText,headers});
     }
     try {
@@ -726,7 +944,11 @@ export default {
       const personalRepair=await reconcileHistoricalPersonalSales(env);
       const personalRepairV3=await reconcileHistoricalPersonalSalesV3(env);
       const thaynaraTrainee=await ensureThaynaraTrainee(env);
-      if(path==='/api/health'&&req.method==='GET') { const required=['SESSION_SECRET','PASSWORD_GESTOR','PASSWORD_TRAINEE','PASSWORD_CONSULTOR']; const missing=required.filter(key=>!env[key]); return json(200,{ok:true,configured:configured(env),databaseBound:!!env.DB,personalImport,personalRepair,personalRepairV3,thaynaraTrainee,...(missing.length?{missingConfig:missing}:{})}); }
+      if(path==='/api/health'&&req.method==='GET') { const required=['SESSION_SECRET','PASSWORD_GESTOR','PASSWORD_TRAINEE','PASSWORD_CONSULTOR']; const missing=required.filter(key=>!env[key]); const wa=whatsappConfig(env); return json(200,{ok:true,configured:configured(env),databaseBound:!!env.DB,personalImport,personalRepair,personalRepairV3,thaynaraTrainee,whatsapp:{configured:wa.configured,missing:wa.missing,template:wa.template,language:wa.language,batch:wa.batch},...(missing.length?{missingConfig:missing}:{})}); }
+      if(path==='/api/whatsapp/webhook') return await routeWhatsAppWebhook(req,env,url);
+      if(path==='/api/whatsapp/status') return await routeWhatsAppStatus(req,env);
+      if(path==='/api/whatsapp/send') return await routeWhatsAppSend(req,env);
+      if(path==='/api/whatsapp/run') return await routeWhatsAppRun(req,env);
       if(path==='/api/session') return await routeSession(req,env);
       if(path==='/api/weekly-ops')return await routeWeeklyOps(req,env);
       if(path==='/api/state') return await routeState(req,env);
@@ -738,5 +960,8 @@ export default {
       console.error('Dashboard Cloudflare API',path,e);
       return json(500,{error:'Erro interno ao processar a solicitação'});
     }
+  },
+  async scheduled(controller,env,ctx){
+    ctx.waitUntil(runWhatsAppAutomation(env).catch(error=>console.error('WhatsApp scheduled automation failed',error)));
   }
 };
