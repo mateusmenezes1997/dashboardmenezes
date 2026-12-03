@@ -4,6 +4,9 @@
   "workers_dev": true,
   "main": "cloudflare/worker.js",
   "compatibility_date": "2026-11-13",
+  "triggers": {
+    "crons": ["*/5 * * * *"]
+  },
   "assets": {
     "directory": "./.cloudflare-public",
     "binding": "ASSETS",
