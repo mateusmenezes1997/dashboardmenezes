@@ -1,0 +1,52 @@
+name: Verificar automacao WhatsApp live
+
+on:
+  push:
+    branches:
+      - cloudflare-migracao
+    paths:
+      - 'cloudflare/worker.js'
+      - 'me-dashboard-v7-20261118.js'
+      - 'me-dashboard-v7-20261118.css'
+      - 'wrangler.jsonc'
+      - '.github/workflows/verify-whatsapp-automation-live.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: cloudflare-migracao
+
+      - name: Validar sintaxe do Pipeline
+        run: node --check me-dashboard-v7-20261118.js
+
+      - name: Validar sintaxe do Worker
+        run: |
+          cp cloudflare/worker.js /tmp/worker.mjs
+          node --check /tmp/worker.mjs
+
+      - name: Validar configuracao Wrangler
+        run: python -m json.tool wrangler.jsonc >/dev/null
+
+      - name: Confirmar versao publicada
+        shell: bash
+        run: |
+          URL="https://dashboardmenezes.mateusademicon7.workers.dev/api/health"
+          for i in {1..12}; do
+            BODY="$(curl -fsS --max-time 10 "$URL" || true)"
+            if echo "$BODY" | grep -q '"whatsapp"'; then
+              echo "$BODY"
+              echo "Automacao WhatsApp publicada e endpoint de saude atualizado."
+              exit 0
+            fi
+            echo "Aguardando publicacao Cloudflare... tentativa $i/12"
+            sleep 5
+          done
+          echo "A versao live ainda nao respondeu com o bloco whatsapp."
+          exit 1
