@@ -4,7 +4,7 @@
 if(window.__gmMeDashboardV7)return;
 window.__gmMeDashboardV7=true;
 
-var app=null,data={sales:[],clients:[],settings:{monthlySalesTarget:5000000,monthlyCommissionTarget:0}},revision=0,period='',active='overview',saving=false,saveQueued=false,salesQuery='',salesProduct='',salesStatus='',clientsQuery='',clientStageFilter='',clientTempFilter='',pendingClientConversionId='',draggingClientId='',dragSourceStage='',pipelineView='kanban',pipelinePriorityOnly=false,pipelineShowArchive=false,pipelineListExpanded=false,openLeadMenuId='',profile={name:'Mateus Menezes',role:'Gestor Comercial',photo:''};
+var app=null,data={sales:[],clients:[],settings:{monthlySalesTarget:5000000,monthlyCommissionTarget:0}},revision=0,period='',active='overview',saving=false,saveQueued=false,salesQuery='',salesProduct='',salesStatus='',clientsQuery='',clientStageFilter='',clientTempFilter='',pendingClientConversionId='',draggingClientId='',dragSourceStage='',pipelineView='kanban',pipelinePriorityOnly=false,pipelineShowArchive=false,pipelineListExpanded=false,openLeadMenuId='',expandedLeadId='',profile={name:'Mateus Menezes',role:'Gestor Comercial',photo:''};
 var brl=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',minimumFractionDigits:0,maximumFractionDigits:0});
 var brl2=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',minimumFractionDigits:2,maximumFractionDigits:2});
 var fmtDate=new Intl.DateTimeFormat('pt-BR',{timeZone:'UTC'});
@@ -622,19 +622,24 @@ function renderSales(){
 }
 function leadCardHtml(c){
  var tempKey=normalizeTemp(c),temp=PIPELINE_TEMPS[tempKey],a=actionState(c),phone=String(c.phone||'').replace(/\D/g,''),stageId=normalizeStage(c);
- var stale=staleState(c),days=stageDays(c),inactive=inactivityDays(c),prob=normalizeProbability(c),prev=prevStageId(stageId),next=nextStageId(stageId);
- var menuOpen=openLeadMenuId===c.id;
- return '<article class="gm-me-lead-card '+a+' '+stale+'" draggable="'+(isOpenLead(c)?'true':'false')+'" data-client-id="'+esc(c.id)+'" data-stage="'+esc(stageId)+'" data-temp="'+tempKey+'" title="'+(isOpenLead(c)?'Arraste para mudar de etapa':'Oportunidade arquivada')+'">'+
-   '<div class="gm-me-lead-top"><div class="gm-me-lead-person">'+(isOpenLead(c)?'<span class="gm-me-drag-handle" aria-hidden="true">⋮⋮</span>':'')+'<span class="gm-me-lead-avatar">'+esc(leadInitials(c.name))+'</span><div><select class="gm-me-inline-select temp '+tempKey+'" data-inline-temp="'+esc(c.id)+'" aria-label="Temperatura"><option value="hot" '+(tempKey==='hot'?'selected':'')+'>🔥 Quente</option><option value="warm" '+(tempKey==='warm'?'selected':'')+'>🟡 Morno</option><option value="nurture" '+(tempKey==='nurture'?'selected':'')+'>🔵 Nutrição</option><option value="cold" '+(tempKey==='cold'?'selected':'')+'>⚫ Parado</option></select><h4>'+esc(c.name||'Lead')+'</h4></div></div>'+
-   '<div class="gm-me-lead-credit"><small>POTENCIAL</small><input data-inline-credit="'+esc(c.id)+'" inputmode="numeric" value="'+esc(moneyInput(c.credit))+'" aria-label="Potencial do lead"></div></div>'+
-   '<div class="gm-me-lead-health"><span>'+esc(c.product||'Modalidade não definida')+'</span>'+(c.origin?'<span>'+esc(c.origin)+'</span>':'')+'<span class="stage-age">'+days+'d na etapa</span>'+(stale?'<span class="stale '+stale+'">Sem atividade '+inactive+'d</span>':'')+'</div>'+
-   '<div class="gm-me-prob-row"><span>Chance</span><select data-inline-prob="'+esc(c.id)+'">'+probabilityOptions(prob)+'</select><div class="gm-me-prob-track"><i style="width:'+prob+'%"></i></div><b>'+prob+'%</b></div>'+
-   '<div class="gm-me-lead-action '+a+'"><div class="gm-me-lead-action-head"><small>PRÓXIMA AÇÃO</small><span class="gm-me-urgency '+a+'">'+esc(pipelineUrgencyLabel(a))+'</span></div>'+
-   '<input class="gm-me-inline-action" data-inline-action="'+esc(c.id)+'" value="'+esc(c.nextAction||'')+'" placeholder="Definir próxima ação">'+
-   '<div class="gm-me-inline-date-row"><input type="date" data-inline-date="'+esc(c.id)+'" value="'+esc(c.nextContact||'')+'"><span>'+(c.nextContactTime?esc(c.nextContactTime):'')+'</span></div></div>'+
-   '<div class="gm-me-lead-buttons">'+
+ var stale=staleState(c),days=stageDays(c),inactive=inactivityDays(c),prob=normalizeProbability(c),prev=prevStageId(stageId);
+ var menuOpen=openLeadMenuId===c.id,expanded=expandedLeadId===c.id;
+ var actionLabel=String(c.nextAction||'Definir próxima ação');
+ var schedule=c.nextContact?(dateLabel(c.nextContact)+(c.nextContactTime?' · '+c.nextContactTime:'')):'Sem data';
+ return '<article class="gm-me-lead-card gm-me-lead-card-compact '+a+' '+stale+' '+(expanded?'expanded':'')+'" draggable="'+(isOpenLead(c)?'true':'false')+'" data-client-id="'+esc(c.id)+'" data-stage="'+esc(stageId)+'" data-temp="'+tempKey+'" title="'+(isOpenLead(c)?'Clique para expandir ou arraste para mudar de etapa':'Clique para expandir')+'">'+
+   '<div class="gm-me-lead-top gm-me-compact-top"><div class="gm-me-lead-person">'+(isOpenLead(c)?'<span class="gm-me-drag-handle" aria-hidden="true">⋮⋮</span>':'')+'<span class="gm-me-lead-avatar">'+esc(leadInitials(c.name))+'</span><div><span class="gm-me-temp-pill '+tempKey+'">'+temp.icon+' '+esc(temp.label)+'</span><h4>'+esc(c.name||'Lead')+'</h4></div></div>'+
+   '<div class="gm-me-lead-credit compact"><small>POTENCIAL</small><b>'+esc(brl.format(num(c.credit)))+'</b></div></div>'+
+   '<div class="gm-me-compact-meta"><span class="gm-me-compact-prob">'+prob+'%</span><span>'+days+'d na etapa</span>'+(stale?'<span class="stale '+stale+'">'+inactive+'d sem atividade</span>':'')+'</div>'+
+   '<div class="gm-me-compact-action '+a+'"><div class="gm-me-compact-action-main"><small>PRÓXIMA AÇÃO</small><strong>'+esc(actionLabel)+'</strong></div><div class="gm-me-compact-action-side"><span class="gm-me-urgency '+a+'">'+esc(pipelineUrgencyLabel(a))+'</span><b>'+esc(schedule)+'</b></div></div>'+
+   (expanded?'<div class="gm-me-card-expanded">'+
+     '<div class="gm-me-lead-health"><span>'+esc(c.product||'Modalidade não definida')+'</span>'+(c.origin?'<span>'+esc(c.origin)+'</span>':'')+'<span class="stage-age">'+days+'d na etapa</span>'+(stale?'<span class="stale '+stale+'">Sem atividade '+inactive+'d</span>':'')+'</div>'+
+     '<div class="gm-me-prob-row"><span>Chance</span><select data-inline-prob="'+esc(c.id)+'">'+probabilityOptions(prob)+'</select><div class="gm-me-prob-track"><i style="width:'+prob+'%"></i></div><b>'+prob+'%</b></div>'+
+     '<div class="gm-me-expanded-edit"><label>Próxima ação<input class="gm-me-inline-action" data-inline-action="'+esc(c.id)+'" value="'+esc(c.nextAction||'')+'" placeholder="Definir próxima ação"></label><label>Data<input type="date" data-inline-date="'+esc(c.id)+'" value="'+esc(c.nextContact||'')+'"></label></div>'+
+   '</div>':'')+
+   '<div class="gm-me-lead-buttons gm-me-compact-buttons">'+
      (phone?'<button type="button" class="gm-me-icon-btn gm-me-action-whatsapp" data-whatsapp="'+esc(phone)+'">WhatsApp</button>':'')+
-     (stageId==='closing'?'<button type="button" class="gm-me-icon-btn gm-me-close-sale" data-convert-client="'+esc(c.id)+'">Fechar venda</button>':isOpenLead(c)?'<button type="button" class="gm-me-icon-btn gm-me-action-next" data-advance-client="'+esc(c.id)+'">Avançar →</button>':'')+
+     (stageId==='closing'?'<button type="button" class="gm-me-icon-btn gm-me-close-sale" data-convert-client="'+esc(c.id)+'">Fechar</button>':isOpenLead(c)?'<button type="button" class="gm-me-icon-btn gm-me-action-next" data-advance-client="'+esc(c.id)+'">Avançar →</button>':'')+
+     '<button type="button" class="gm-me-icon-btn gm-me-expand-btn '+(expanded?'active':'')+'" data-expand-client="'+esc(c.id)+'" aria-label="'+(expanded?'Recolher':'Expandir')+'">'+(expanded?'−':'+')+'</button>'+
      '<button type="button" class="gm-me-icon-btn gm-me-more-btn '+(menuOpen?'active':'')+'" data-card-menu="'+esc(c.id)+'">•••</button>'+
    '</div>'+
    '<div class="gm-me-card-menu '+(menuOpen?'open':'')+'">'+
@@ -679,7 +684,7 @@ function renderClients(){
    return '<section class="gm-me-pipe-col" data-stage="'+stage.id+'"><div class="gm-me-pipe-accent"></div>'+
      '<div class="gm-me-pipe-head"><div class="gm-me-pipe-title"><span class="gm-me-pipe-step">'+esc(stage.step)+'</span><div><span>'+esc(stage.label)+'</span><small>'+stageRows.length+' lead'+(stageRows.length===1?'':'s')+'</small></div></div><div class="gm-me-pipe-value"><b>'+esc(brl.format(total))+'</b><small>'+esc(brl.format(forecast))+' provável</small></div></div>'+
      '<div class="gm-me-pipe-progress"><i style="width:'+Math.min(100,stageRows.length/Math.max(1,m.open)*100).toFixed(1)+'%"></i></div>'+
-     '<div class="gm-me-pipe-list">'+(stageRows.length?stageRows.map(leadCardHtml).join(''):'<div class="gm-me-pipe-empty"><span>Sem leads</span><small>Nenhuma oportunidade nesta etapa com os filtros atuais.</small></div>')+'</div></section>';
+     '<div class="gm-me-pipe-list">'+(stageRows.length?stageRows.map(leadCardHtml).join(''):'<div class="gm-me-pipe-empty"><span>Sem leads</span><small>Nenhuma oportunidade nesta etapa com os filtros atuais.</small></div>')+'</div>'+(stageRows.length>3?'<div class="gm-me-pipe-foot">'+stageRows.length+' leads nesta etapa · role para ver todos</div>':'')+'</section>';
  }).join('');
 
  var funnel=document.getElementById('gmMeFunnelContent');
@@ -914,7 +919,10 @@ function build(){
  for(var i=0;i<36;i++){var d=new Date(now.getFullYear(),now.getMonth()-i,1),m=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'),o=document.createElement('option');o.value=m;o.textContent=monthLabel(m);sel.appendChild(o)}
  period='';sel.value=period;
  app.addEventListener('click',function(e){
+  var card=e.target.closest&&e.target.closest('.gm-me-lead-card[data-client-id]');
+  if(card&&!e.target.closest('button,input,select,textarea,a')){expandedLeadId=expandedLeadId===card.dataset.clientId?'':card.dataset.clientId;openLeadMenuId='';renderClients();return}
   var t=e.target.closest('button');if(!t)return;
+  if(t.dataset.expandClient){expandedLeadId=expandedLeadId===t.dataset.expandClient?'':t.dataset.expandClient;openLeadMenuId='';renderClients();return}
   if(t.id==='gmMeClose')return close();
   if(t.id==='gmMeAddSale'||t.hasAttribute('data-add-sale'))return openModal('sale');
   if(t.id==='gmMeAddClient'||t.hasAttribute('data-add-client'))return openModal('client');
@@ -1082,7 +1090,7 @@ function installNav(){
 async function boot(){
  try{var r=await api('/api/session');if(r.role!=='gestor')return}catch(e){return}
  document.querySelectorAll('link[href*="me-dashboard-20261118.css"]').forEach(function(el){el.remove()});
- var link=document.createElement('link');link.rel='stylesheet';link.href='/me-dashboard-v7-20261118.css?v=21-pipeline-crm-final';document.head.appendChild(link);
+ var link=document.createElement('link');link.rel='stylesheet';link.href='/me-dashboard-v7-20261118.css?v=22-pipeline-compact';document.head.appendChild(link);
  build();installNav();setInterval(installNav,1800);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
