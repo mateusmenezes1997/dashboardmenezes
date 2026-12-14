@@ -498,6 +498,8 @@ async function routeState(req,env) {
             &&String(existing.note||'')===String(sale.note||'');
           return same?json(200,{state:limited(state,user),revision:doc.revision,ok:true}):json(409,{error:'Identificador já usado em outra venda'});
         }
+        if(state.consultants.some(c=>c.id===sale.consultantId&&c.inactiveFrom))
+          return json(409,{error:'Consultor inativo. Atualize a equipe antes de lançar a venda.'});
         const duplicate=(state.sales||[]).find(s=>{
           const t=Date.parse(s.createdAt||'');
           return Number.isFinite(t)&&Date.now()-t>=0&&Date.now()-t<=90000

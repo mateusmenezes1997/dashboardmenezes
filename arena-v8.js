@@ -24,7 +24,7 @@ function face(person,cls){
 function isOpen(){return Boolean(arena&&arena.classList.contains('gmv-open')&&document.body.classList.contains('gmv-authenticated'))}
 function opening(c,m){var v=c.monthOpenings&&c.monthOpenings[m];return Math.max(0,number(v?v.total:m==='2026-10'?c.opening:0))}
 function aggregate(src){
- var month=nowKey().slice(0,7),members=Array.isArray(src.consultants)?src.consultants:[],sales=Array.isArray(src.sales)?src.sales:[],total=new Map(),qty=new Map(),dealCount=new Map(),lookup=new Map();
+ var month=nowKey().slice(0,7),members=Array.isArray(src.consultants)?src.consultants.filter(c=>!c.inactiveFrom||month<c.inactiveFrom):[],sales=Array.isArray(src.sales)?src.sales:[],total=new Map(),qty=new Map(),dealCount=new Map(),lookup=new Map();
  members.forEach(function(c){var id=String(c.id);lookup.set(id,c);total.set(id,opening(c,month));dealCount.set(id,0);var o=c.monthOpenings&&c.monthOpenings[month];qty.set(id,o?number(o.larQty)+number(o.motorsQty)+number(o.unclassifiedQty):0)});
  var monthSales=sales.filter(function(s){return String(s.date||'').slice(0,7)===month&&number(s.amount)>0&&lookup.has(String(s.consultantId))});
  monthSales.forEach(function(s){var id=String(s.consultantId);total.set(id,total.get(id)+number(s.amount));qty.set(id,qty.get(id)+Math.max(1,Math.round(number(s.qty)||1)));dealCount.set(id,(dealCount.get(id)||0)+1)});

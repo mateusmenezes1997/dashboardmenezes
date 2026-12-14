@@ -536,7 +536,7 @@ function rankCardData(){
   const target=Number(state.settings.teamTarget)||0;
   const launchCount={};
   (t.monthSales||[]).forEach(s=>{launchCount[s.consultantId]=(launchCount[s.consultantId]||0)+1;});
-  const rows=state.consultants.map(c=>({
+  const rows=state.consultants.filter(c=>inRanking(c,m)).map(c=>({
     ...c,
     total:Number(t.by[c.id]||0),
     qty:Number(t.qtyBy[c.id]||0),
@@ -1042,7 +1042,7 @@ function render(){
  const m=document.getElementById('monthFilter').value;
  const {monthSales,by,lar,motors,services,servicesQty,larCount,motorsCount,larQty,motorsQty,unclassifiedQty,totalQty,total}=totals(m);
  const target=Number(state.settings.teamTarget)||0,pct=target?Math.min(100,total/target*100):0,gap=Math.max(0,target-total);
- const allRows=state.consultants.map(c=>({...c,total:by[c.id]||0})).sort((a,b)=>b.total-a.total);
+ const allRows=state.consultants.filter(c=>inRanking(c,m)).map(c=>({...c,total:by[c.id]||0})).sort((a,b)=>b.total-a.total);
  const rows=allRows.filter(r=>r.total>0);
  const active=rows.length;
  document.getElementById('kpiSales').textContent=money(total);
@@ -1345,11 +1345,58 @@ function renderBookingManagers(){
   }
 }
 
+function inRanking(c,m){
+ return !c.inactiveFrom || m<c.inactiveFrom;
+}
+async function changeMembership(id,disable){
+ if(!requireManager()||!remoteReady)return;
+ const c=state.consultants.find(x=>x.id===id);
+ if(!c||c.role==='gestor'||!!c.inactiveFrom===disable)return;
+ if(disable&&state.consultants.some(x=>!x.inactiveFrom&&x.leaderId===id)){
+   alert('Transfira os integrantes ativos para outro responsável antes de desativar este líder.');return;
+ }
+ if(!confirm((disable?'Desativar ':'Reativar ')+c.name+'? As vendas e comissões já registradas serão mantidas.'))return;
+ const previous=c.inactiveFrom;
+ if(disable)c.inactiveFrom=new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'}).slice(0,7);
+ else delete c.inactiveFrom;
+ try{await save()}catch(e){remoteReady=false;alert('Falha ao salvar. Atualize a página.')}
+ if(!remoteReady){
+   if(previous)c.inactiveFrom=previous;else delete c.inactiveFrom;
+   cacheStateLocally(state);
+ }else consultantFocusId=disable?null:id;
+ render();
+}
+function membershipControls(){
+ const edit=document.getElementById('consultantEditBtn');
+ const list=document.getElementById('teamList');
+ document.getElementById('disableConsultant')?.remove();
+ document.getElementById('inactiveMembers')?.remove();
+ if(!isManager()||!edit||!list)return;
+ const current=state.consultants.find(c=>c.id===consultantFocusId);
+ function action(c,disable){
+   const b=document.createElement('button');
+   b.type='button';b.className='btn dark';
+   b.textContent=disable?'Desativar consultor':'Reativar • '+c.name;
+   if(disable)b.id='disableConsultant';
+   b.onclick=()=>changeMembership(c.id,disable);
+   return b;
+ }
+ if(current&&current.role!=='gestor')edit.after(action(current,true));
+ const inactive=state.consultants.filter(c=>c.inactiveFrom);
+ if(!inactive.length)return;
+ const box=document.createElement('details');
+ box.id='inactiveMembers';box.style.margin='12px 0';
+ const title=document.createElement('summary');
+ title.style.cursor='pointer';title.textContent='Inativos ('+inactive.length+')';
+ box.append(title);
+ inactive.forEach(c=>box.append(action(c,false)));
+ list.before(box);
+}
 function renderTeam(){
  const m=document.getElementById('monthFilter').value;
  const t=totals(m);
  const overallTotal=t.total||0;
- const rows=state.consultants.map(c=>({...c,total:Number(t.by[c.id]||0),lar:Number(t.larBy[c.id]||0),motors:Number(t.motorsBy[c.id]||0),services:Number(t.servicesBy[c.id]||0),servicesQty:Number(t.servicesQtyBy[c.id]||0),qty:Number(t.qtyBy[c.id]||0),larQty:Number(t.larQtyBy[c.id]||0),motorsQty:Number(t.motorsQtyBy[c.id]||0),unclassifiedQty:Number(t.unclassifiedQtyBy[c.id]||0)})).map(c=>({...c,unclassified:Math.max(0,c.total-c.lar-c.motors-c.services)})).sort((a,b)=>b.total-a.total||a.name.localeCompare(b.name,'pt-BR'));
+ const rows=state.consultants.filter(c=>!c.inactiveFrom).map(c=>({...c,total:Number(t.by[c.id]||0),lar:Number(t.larBy[c.id]||0),motors:Number(t.motorsBy[c.id]||0),services:Number(t.servicesBy[c.id]||0),servicesQty:Number(t.servicesQtyBy[c.id]||0),qty:Number(t.qtyBy[c.id]||0),larQty:Number(t.larQtyBy[c.id]||0),motorsQty:Number(t.motorsQtyBy[c.id]||0),unclassifiedQty:Number(t.unclassifiedQtyBy[c.id]||0)})).map(c=>({...c,unclassified:Math.max(0,c.total-c.lar-c.motors-c.services)})).sort((a,b)=>b.total-a.total||a.name.localeCompare(b.name,'pt-BR'));
  const roleLabel=c=>c.role==='gestor'?'Gestor':c.role==='trainee'?'Trainee':c.gender==='f'?'Consultora':'Consultor';
  const findLeader=c=>state.consultants.find(x=>x.id===c.leaderId);
  const teamPhrase=c=>{
@@ -1366,7 +1413,7 @@ function renderTeam(){
  };
  const teamCountEl=document.getElementById('teamCount');
  if(teamCountEl)teamCountEl.textContent=rows.length+' consultores';
- const leaderOptions=state.consultants.filter(x=>x.role==='gestor'||x.role==='trainee').sort((a,b)=>{if(a.role==='gestor'&&b.role!=='gestor')return -1;if(b.role==='gestor'&&a.role!=='gestor')return 1;return a.name.localeCompare(b.name,'pt-BR')});
+ const leaderOptions=state.consultants.filter(c=>!c.inactiveFrom).filter(x=>x.role==='gestor'||x.role==='trainee').sort((a,b)=>{if(a.role==='gestor'&&b.role!=='gestor')return -1;if(b.role==='gestor'&&a.role!=='gestor')return 1;return a.name.localeCompare(b.name,'pt-BR')});
  const leaderOptionsHtml='<option value="">Sem equipe atribuída</option>'+leaderOptions.map(l=>'<option value="'+l.id+'">'+esc(l.name)+'</option>').join('');
  const newLeader=document.getElementById('newLeader');
  if(newLeader){const previous=newLeader.value;newLeader.innerHTML=leaderOptionsHtml;if(leaderOptions.some(l=>l.id===previous))newLeader.value=previous;}
@@ -1374,6 +1421,7 @@ function renderTeam(){
  if(select){select.innerHTML=rows.map(r=>'<option value="'+r.id+'">'+esc(r.name)+'</option>').join('')}
  if(!consultantFocusId||!rows.some(r=>r.id===consultantFocusId))consultantFocusId=rows[0]?.id||null;
  if(select){if(consultantFocusId)select.value=consultantFocusId;select.onchange=()=>{consultantFocusId=select.value;renderTeam();}}
+ membershipControls();
  const list=document.getElementById('teamList');
  if(list){list.innerHTML=rows.map((r,i)=>{const metaText=teamPhrase(r)+' • '+r.qty+' cota'+(r.qty===1?'':'s');const roleStyle=r.role==='gestor'?'gestor':r.role==='trainee'?'trainee':'consultor';return '<button type="button" class="roster-item '+(r.id===consultantFocusId?'active':'')+'" data-role-style="'+roleStyle+'" data-consultant-row="'+r.id+'"><div class="roster-rank">'+(i+1)+'º</div><div class="roster-main"><b>'+esc(r.name)+'</b><small>'+esc(metaText)+'</small></div><div class="roster-value">'+money(r.total)+'</div></button>'}).join('');list.querySelectorAll('[data-consultant-row]').forEach(btn=>btn.onclick=()=>{consultantFocusId=btn.dataset.consultantRow;renderTeam();});}
  const c=rows.find(x=>x.id===consultantFocusId); if(!c)return;
@@ -1646,7 +1694,7 @@ function renderTeam(){
  const photoInput=document.getElementById('consultantPhotoInput'); if(photoInput){photoInput.value='';photoInput.onchange=e=>{if(!requireManager())return;const file=e.target.files&&e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{const targetConsultant=state.consultants.find(x=>x.id===consultantFocusId);if(!targetConsultant)return;targetConsultant.photo=reader.result;save();renderTeam();};reader.readAsDataURL(file);};}
  const editBtn=document.getElementById('consultantEditBtn'); if(editBtn)editBtn.onclick=()=>openEditSales(c.id);
 }
-function fillConsultants(){document.getElementById('saleConsultant').innerHTML=state.consultants.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}
+function fillConsultants(){document.getElementById('saleConsultant').innerHTML=state.consultants.filter(c=>!c.inactiveFrom).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}
 function switchView(id){if(((id==='sale')&&!canAddSale())||((id==='settings')&&!isManager())||((id==='leaders')&&!canViewLeaders())){alert('Você não tem acesso a esta área.');return}document.querySelectorAll('.view').forEach(v=>v.classList.add('hidden'));document.getElementById(id).classList.remove('hidden');document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===id));if(id==='booking')renderBookingManagers();if(id==='leaders'){renderLeadersManagement();weeklyOps.open()}}
 document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>switchView(b.dataset.view));
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>switchView(b.dataset.go));
@@ -1790,7 +1838,7 @@ if(exportRankButton){
 }
 document.getElementById('exportBtn').onclick=()=>{
  const m=document.getElementById('monthFilter').value,{by}=totals(m),rows=[['Posição','Consultor','Total vendido','Meta','Status da meta']];
- state.consultants.map(c=>({...c,total:by[c.id]||0})).sort((a,b)=>b.total-a.total).forEach((r,i)=>rows.push([i+1,r.name,r.total,r.target,levelInfo(r.total).name]));
+ state.consultants.filter(c=>inRanking(c,m)).map(c=>({...c,total:by[c.id]||0})).sort((a,b)=>b.total-a.total).forEach((r,i)=>rows.push([i+1,r.name,r.total,r.target,levelInfo(r.total).name]));
  const csv='\ufeff'+rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(';')).join('\n'),blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`ranking-${m}.csv`;a.click();URL.revokeObjectURL(a.href);
 };
 
