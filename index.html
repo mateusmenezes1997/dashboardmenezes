@@ -2480,7 +2480,23 @@ h2{font-size:34px!important;line-height:.96}
     </div>
   </div>
 
-  <div class="section-head" style="margin-top:4px"><h3>Trainees abaixo da gestão</h3><span class="badge">3 trainees diretos</span></div>
+  <div class="section-head" style="margin-top:4px;align-items:center">
+    <div>
+      <h3>Líderes da gestão</h3>
+      <span class="badge" id="leaderCountBadge">0 líderes</span>
+    </div>
+    <button type="button" class="btn manager-only" id="addLeaderBtn" style="min-width:150px">+ Novo líder</button>
+  </div>
+  <div id="leaderManagerPanel" class="card manager-only" style="display:none;margin:-2px 0 14px;padding:14px 16px;border:1px solid rgba(213,171,103,.28);background:linear-gradient(180deg,#151b22,#10151b)">
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:end">
+      <div>
+        <label for="leaderCandidateSelect" style="display:block;color:#a4adba;font-size:10px;font-weight:900;margin-bottom:7px;letter-spacing:.05em">SELECIONE O CONSULTOR</label>
+        <select id="leaderCandidateSelect" style="width:100%;height:44px;border:1px solid #2a3440;border-radius:12px;background:#10161d;color:#fff;padding:0 12px"></select>
+      </div>
+      <button type="button" class="btn" id="confirmAddLeaderBtn">Adicionar líder</button>
+      <button type="button" class="btn" id="cancelAddLeaderBtn">Cancelar</button>
+    </div>
+  </div>
   <div class="leadership-grid" id="leadershipGrid"></div>
 
   <div class="content-grid">
@@ -3227,9 +3243,18 @@ function ensureHierarchy(){
     fatima:{role:'consultor',leaderId:'asafe'}
   };
   state.consultants=(state.consultants||[]).map(c=>{
-    const d=defaults[c.id];
-    if(d) return {...c,...d};
-    return {...c,role:c.role||'consultor',gender:c.gender||'',leaderId:c.leaderId??null,openingLarQty:Number(c.openingLarQty)||0,openingMotorsQty:Number(c.openingMotorsQty)||0,openingUnclassifiedQty:Number(c.openingUnclassifiedQty)||0,enrollmentStatus:c.enrollmentStatus||'sem',enrollmentNumber:c.enrollmentNumber||''};
+    const d=defaults[c.id]||{};
+    return {
+      ...c,
+      role:c.role||d.role||'consultor',
+      gender:c.gender||'',
+      leaderId:c.leaderId===undefined?(d.leaderId??null):c.leaderId,
+      openingLarQty:Number(c.openingLarQty)||0,
+      openingMotorsQty:Number(c.openingMotorsQty)||0,
+      openingUnclassifiedQty:Number(c.openingUnclassifiedQty)||0,
+      enrollmentStatus:c.enrollmentStatus||'sem',
+      enrollmentNumber:c.enrollmentNumber||''
+    };
   });
 }
 ensureHierarchy();
@@ -3803,9 +3828,71 @@ function maybeAutoExportRanking(){
   gmAutoRankExportTimer=setTimeout(attempt,1800);
 }
 
+function getLeaderIds(){
+  return (state.consultants||[])
+    .filter(c=>c.id!=='mateus' && c.role==='trainee' && String(c.leaderId||'')==='mateus')
+    .map(c=>c.id);
+}
+
+function updateLeaderManagerOptions(){
+  const select=document.getElementById('leaderCandidateSelect');
+  if(!select)return;
+  const leaders=new Set(getLeaderIds());
+  const candidates=(state.consultants||[])
+    .filter(c=>c.id!=='mateus' && c.role!=='gestor' && !leaders.has(c.id))
+    .sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'pt-BR'));
+  select.innerHTML=candidates.length
+    ? candidates.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')
+    : '<option value="">Nenhum consultor disponível</option>';
+}
+
+function openLeaderManager(){
+  if(!requireManager())return;
+  updateLeaderManagerOptions();
+  const panel=document.getElementById('leaderManagerPanel');
+  if(panel)panel.style.display='block';
+}
+
+function closeLeaderManager(){
+  const panel=document.getElementById('leaderManagerPanel');
+  if(panel)panel.style.display='none';
+}
+
+function addSelectedLeader(){
+  if(!requireManager())return;
+  const id=document.getElementById('leaderCandidateSelect')?.value;
+  if(!id){alert('Selecione um consultor para transformar em líder.');return}
+  const person=(state.consultants||[]).find(c=>c.id===id);
+  if(!person)return;
+  person.role='trainee';
+  person.leaderId='mateus';
+  save();
+  closeLeaderManager();
+  render();
+}
+
+function removeLeader(id){
+  if(!requireManager())return;
+  const person=(state.consultants||[]).find(c=>c.id===id);
+  if(!person)return;
+  const team=(state.consultants||[]).filter(c=>String(c.leaderId||'')===String(id));
+  const suffix=team.length
+    ? ` Os ${team.length} consultor${team.length===1?'':'es'} vinculado${team.length===1?'':'s'} ficarão sem líder até você reorganizar.`
+    : '';
+  if(!confirm(`Retirar ${person.name} da liderança?${suffix}`))return;
+  person.role='consultor';
+  person.leaderId=null;
+  team.forEach(c=>{c.leaderId=null});
+  save();
+  render();
+}
+
 function renderLeadership(rows){
-  const leaderIds=['asafe','rodrigo','gabrielle'];
+  const leaderIds=getLeaderIds();
   const grid=document.getElementById('leadershipGrid');
+  const badge=document.getElementById('leaderCountBadge');
+  if(badge)badge.textContent=`${leaderIds.length} líder${leaderIds.length===1?'':'es'}`;
+  updateLeaderManagerOptions();
   if(!grid)return;
 
   const ranking = leaderIds.map(id=>{
@@ -3817,6 +3904,11 @@ function renderLeadership(rows){
     return {leader, team, structureTotal};
   }).filter(Boolean).sort((a,b)=>b.structureTotal-a.structureTotal);
 
+  if(!ranking.length){
+    grid.innerHTML='<div class="card" style="grid-column:1/-1;padding:24px;text-align:center;color:var(--muted)">Nenhum líder cadastrado. No modo Gestor, clique em <b style="color:#fff">+ Novo líder</b> para adicionar.</div>';
+    return;
+  }
+
   grid.innerHTML=ranking.map((item,index)=>{
     const place=index+1;
     const leader=item.leader;
@@ -3825,17 +3917,24 @@ function renderLeadership(rows){
       <div class="leader-medal">${place}º</div>
       <div class="leader-head">
         <div class="leader-avatar">${esc(initials(leader.name))}</div>
-        <div><b>${esc(leader.name)}</b><small>Trainee • Gestão Menezes</small></div>
+        <div><b>${esc(leader.name)}</b><small>Líder • Gestão Menezes</small></div>
       </div>
       <div class="leader-total">${money(item.structureTotal)}</div>
-      <div class="leader-sub">Resultado da estrutura: trainee + equipe vinculada</div>
+      <div class="leader-sub">Resultado da estrutura: líder + equipe vinculada</div>
       <div class="leader-team">
         <div class="leader-person"><span>Resultado próprio</span><span>${money(leader.total)}</span></div>
         ${team.length?team.map(r=>`<div class="leader-person"><span>${esc(r.name)}</span><span>${money(r.total)}</span></div>`).join(''):`<div class="leader-person"><span style="color:var(--muted)">Sem consultores vinculados</span><span>—</span></div>`}
       </div>
+      <div class="manager-only" style="margin-top:14px;padding-top:12px;border-top:1px solid #222b36">
+        <button type="button" class="btn" onclick="removeLeader('${esc(leader.id)}')" style="width:100%;border-color:rgba(215,76,92,.34);color:#ff9ca8;background:rgba(132,24,42,.12)">Retirar liderança</button>
+      </div>
     </div>`;
   }).join('');
 }
+
+document.getElementById('addLeaderBtn')?.addEventListener('click',openLeaderManager);
+document.getElementById('confirmAddLeaderBtn')?.addEventListener('click',addSelectedLeader);
+document.getElementById('cancelAddLeaderBtn')?.addEventListener('click',closeLeaderManager);
 
 function render(){
  const m=document.getElementById('monthFilter').value;
