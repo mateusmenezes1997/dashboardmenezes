@@ -196,7 +196,7 @@ function ensureHierarchy(){
   };
   state.consultants=(state.consultants||[]).map(c=>{
     const d=defaults[c.id];
-    if(d) return {...c,...d};
+    if(d) return {...c,role:c.role||d.role,leaderId:c.leaderId===undefined?d.leaderId:c.leaderId};
     return {...c,role:c.role||'consultor',gender:c.gender||'',leaderId:c.leaderId??null,openingLarQty:Number(c.openingLarQty)||0,openingMotorsQty:Number(c.openingMotorsQty)||0,openingUnclassifiedQty:Number(c.openingUnclassifiedQty)||0,enrollmentStatus:c.enrollmentStatus||'sem',enrollmentNumber:c.enrollmentNumber||''};
   });
 }
@@ -826,7 +826,7 @@ function maybeAutoExportRanking(){
 
     const popup=document.getElementById('gmv-event');
     const celebrationVisible=
-      document.body.classList.contains('gmv-celebrating') ||
+      document.getElementById('gmLeadershipCelebration')?.open || document.body.classList.contains('gmv-celebrating') ||
       Boolean(popup&&popup.classList.contains('gmv-show'));
 
     // Regra principal: NUNCA gerar/baixar o ranking enquanto o parabéns estiver aberto.
@@ -860,10 +860,98 @@ function maybeAutoExportRanking(){
 }
 
 
+
+function getManagementLeaderIds(){
+ const manager=state.consultants.find(c=>c.role==='gestor')||state.consultants.find(c=>c.id==='mateus');
+ return state.consultants.filter(c=>!c.inactiveFrom&&c.role==='trainee'&&manager&&c.leaderId===manager.id).map(c=>c.id);
+}
+let gmLeadershipBusy=false;
+function updateLeadershipCandidates(){
+ const select=document.getElementById('leaderCandidateSelect');if(!select)return;
+ const current=select.value,existing=new Set(getManagementLeaderIds());
+ const candidates=state.consultants.filter(c=>!c.inactiveFrom&&c.role!=='gestor'&&!existing.has(c.id)).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+ select.innerHTML=candidates.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('')||'<option value="">Nenhum consultor disponível</option>';
+ if(candidates.some(c=>c.id===current))select.value=current;
+ select.disabled=gmLeadershipBusy;
+ document.getElementById('confirmAddLeaderBtn').disabled=gmLeadershipBusy||!candidates.length;
+ document.getElementById('addLeaderBtn').disabled=gmLeadershipBusy;
+}
+async function changeLeadership(id,promote){
+ if(!requireManager()||gmLeadershipBusy)return;
+ if(!remoteReady){alert('A base compartilhada não está disponível. Atualize a página.');return}
+ const person=state.consultants.find(c=>c.id===id);
+ if(!person||person.inactiveFrom||person.role==='gestor'||getManagementLeaderIds().includes(id)===promote)return;
+ if(!promote){
+  const count=state.consultants.filter(c=>c.leaderId===id).length;
+  if(!confirm('Retirar '+person.name+' da liderança?'+(count?' '+count+' consultor(es) ficarão sem líder.':'')+' O cadastro, as vendas e o histórico serão preservados.'))return;
+ }
+ gmLeadershipBusy=true;updateLeadershipCandidates();
+ try{
+  await saveQueue;if(!remoteReady)throw Error('Base indisponível. Atualize a página.');
+  const result=await apiJSON('/api/state','POST',{action:'setLeadership',consultantId:id,promote,revision:serverRevision});
+  if(!result.ok||!result.state)throw Error('O servidor não confirmou a alteração.');
+  state=result.state;serverRevision=result.revision;cacheStateLocally(state);
+  if(promote)document.getElementById('leaderManagerPanel').hidden=true;
+  try{render()}catch(error){console.error('Liderança salva; falha na atualização visual',error)}
+  if(promote&&result.changed)showLeadershipCelebration(state.consultants.find(c=>c.id===id)||person);
+ }catch(error){alert('Não foi possível alterar a liderança: '+error.message)}
+ finally{gmLeadershipBusy=false;updateLeadershipCandidates();renderLeadersManagement()}
+}
+document.getElementById('addLeaderBtn').addEventListener('click',()=>{if(requireManager()){updateLeadershipCandidates();document.getElementById('leaderManagerPanel').hidden=false}});
+document.getElementById('cancelAddLeaderBtn').addEventListener('click',()=>{document.getElementById('leaderManagerPanel').hidden=true});
+document.getElementById('confirmAddLeaderBtn').addEventListener('click',()=>changeLeadership(document.getElementById('leaderCandidateSelect').value,true));
+document.getElementById('leaders').addEventListener('click',event=>{const button=event.target.closest('[data-gm-remove-leader]');if(button)changeLeadership(button.dataset.gmRemoveLeader,false)});
+function showLeadershipCelebration(person){
+  const dialog=document.getElementById('gmLeadershipCelebration');
+  if(!dialog||dialog.open)return;
+  const photo=document.getElementById('gmLeadershipPhoto');
+  const letters=document.getElementById('gmLeadershipInitials');
+  document.getElementById('gmLeadershipName').textContent='Parabéns, '+String(person.name||'')+'!';
+  letters.textContent=initials(person.name||'');
+  letters.hidden=false;
+  photo.hidden=true;
+  photo.removeAttribute('src');
+  photo.onload=()=>{photo.hidden=false;letters.hidden=true};
+  photo.onerror=()=>{photo.hidden=true;letters.hidden=false};
+  if(person.photo)photo.src=person.photo;
+  const confetti=document.getElementById('gmLeadershipConfetti');
+  confetti.replaceChildren();
+  const colors=['#f4d897','#ba853f','#dca7a7','#fff2d2'];
+  for(let i=0;i<24;i++){
+    const piece=document.createElement('span');
+    piece.style.setProperty('--x',((i*37+11)%100)+'%');
+    piece.style.setProperty('--delay',((i%8)*.10)+'s');
+    piece.style.setProperty('--color',colors[i%colors.length]);
+    confetti.appendChild(piece);
+  }
+  dialog.showModal();
+}
+function closeLeadershipCelebration(){
+  const dialog=document.getElementById('gmLeadershipCelebration');
+  if(dialog?.open)dialog.close();
+}
+document.getElementById('gmLeadershipClose').addEventListener('click',closeLeadershipCelebration);
+document.getElementById('gmLeadershipDone').addEventListener('click',closeLeadershipCelebration);
+document.getElementById('gmLeadershipCelebration').addEventListener('click',e=>{
+  if(e.target===e.currentTarget){
+    const b=e.currentTarget.getBoundingClientRect();
+    if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)closeLeadershipCelebration();
+  }
+});
+document.getElementById('gmLeadershipCelebration').addEventListener('close',()=>{
+  document.getElementById('gmLeadershipConfetti').replaceChildren();
+  const button=document.getElementById('addLeaderBtn');
+  if(button&&isManager())button.focus({preventScroll:true});
+  window.dispatchEvent(new Event('gm:celebration-closed'));
+});
+
+
+
 function managementLeaderRows(month){
   const t=totals(month);
   const manager=state.consultants.find(c=>c.role==='gestor')||state.consultants.find(c=>c.id==='mateus');
-  const leaders=state.consultants.filter(c=>c.role==='trainee' && (!manager || c.leaderId===manager.id));
+  const leaderIds=new Set(getManagementLeaderIds());
+  const leaders=state.consultants.filter(c=>leaderIds.has(c.id));
   const descendants=(leaderId)=>{
     const direct=state.consultants.filter(c=>c.leaderId===leaderId);
     return direct.reduce((all,c)=>all.concat(c,descendants(c.id)),[]);
@@ -891,6 +979,7 @@ function renderLeadersManagement(){
     filter.onchange=renderLeadersManagement;
   }
   const month=(filter&&filter.value)||globalMonth?.value||monthKey(new Date().toISOString());
+  updateLeadershipCandidates();
   const rows=managementLeaderRows(month);
   const structureTotal=rows.reduce((sum,r)=>sum+r.structure,0);
   const peopleTotal=rows.reduce((sum,r)=>sum+r.team.length,0);
@@ -916,12 +1005,13 @@ function renderLeadersManagement(){
         <div><span>Lar</span><b>${money(r.lar)}</b></div>
         <div><span>Motors</span><b>${money(r.motors)}</b></div><div><span>Serviços</span><b>${money(r.services)}</b></div>
       </div>
+      <button type="button" class="btn gm-leader-admin gm-leader-remove gm-leader-card-action" data-gm-remove-leader="${esc(r.leader.id)}">Retirar liderança</button>
     </div>`).join('') || '<div class="empty">Nenhuma liderança vinculada à gestão.</div>';
   document.getElementById('leadersRankingBody').innerHTML=rows.map((r,i)=>`
     <tr>
       <td class="position"><strong>${i+1}º</strong></td>
       <td><div class="person"><div class="avatar" style="overflow:hidden">${r.leader.photo?`<img src="${esc(r.leader.photo)}" alt="Foto de ${esc(r.leader.name)}" style="width:100%;height:100%;object-fit:cover;object-position:center;display:block">`:esc(initials(r.leader.name))}</div><div><div class="name">${esc(r.leader.name)}</div><small style="color:#7f8995">Líder • Gestão Menezes</small></div></div></td>
-      <td>${money(r.own)}</td><td>${money(r.teamTotal)}</td><td>${money(r.structure)}</td><td>${money(r.lar)}</td><td>${money(r.motors)}</td><td>${money(r.services)}</td><td>${r.quotas}</td><td>${r.team.length}</td>
+      <td>${money(r.own)}</td><td>${money(r.teamTotal)}</td><td>${money(r.structure)}</td><td>${money(r.lar)}</td><td>${money(r.motors)}</td><td>${money(r.services)}</td><td>${r.quotas}</td><td>${r.team.length}</td><td class="gm-leader-admin"><button type="button" class="btn gm-leader-remove" data-gm-remove-leader="${esc(r.leader.id)}">Retirar liderança</button></td>
     </tr>`).join('');
 }
 async function exportLeadersRanking(){
@@ -1005,7 +1095,7 @@ async function exportLeadersRanking(){
 }
 
 function renderLeadership(rows){
-  const leaderIds=['asafe','rodrigo','gabrielle'];
+  const leaderIds=getManagementLeaderIds();
   const grid=document.getElementById('leadershipGrid');
   if(!grid)return;
 
@@ -1475,7 +1565,7 @@ function renderTeam(){
  }
  if(teamPill)teamPill.style.display='';
 
- const teamLeaderIds=['asafe','rodrigo','gabrielle'];
+ const teamLeaderIds=getManagementLeaderIds();
  const leaderTeamSummary=document.getElementById('leaderTeamSummary');
  const isTeamLeader=teamLeaderIds.includes(c.id);
  if(leaderTeamSummary){

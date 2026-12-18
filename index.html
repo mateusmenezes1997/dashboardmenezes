@@ -944,6 +944,34 @@ body[data-role="viewer"] #leaders{display:none!important}
 
 </style>
 
+<style id="gm-leadership-celebration-style">
+#gmLeadershipCelebration{box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(510px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 32px);padding:0;overflow:auto;border:1px solid #aa793a;border-radius:26px;color:#fff;background:radial-gradient(ellipse at 50% 0%,#65313a 0%,#291119 38%,#100c10 77%);box-shadow:0 24px 100px #000c,0 0 70px #c98c392b;font-family:inherit;isolation:isolate}
+#gmLeadershipCelebration:not([open]){display:none}
+#gmLeadershipCelebration::backdrop{background:rgba(7,4,8,.79);backdrop-filter:blur(9px)}
+#gmLeadershipCelebration[open]{animation:gmLeadershipIn .45s cubic-bezier(.15,.8,.2,1) both}
+.gm-leadership-inner{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;padding:35px 26px 29px;text-align:center}
+.gm-leadership-inner>*:not(.gm-leadership-confetti){position:relative;z-index:1}
+#gmLeadershipCelebration .gm-leadership-close{position:absolute;top:13px;right:14px;z-index:3;width:38px;height:38px;border:1px solid #d6b77d66;background:#1c1018aa;border-radius:50%;color:#f5dfb2;font-size:25px;line-height:1;cursor:pointer}
+.gm-leadership-eyebrow{color:#f4d898;font-size:11px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;margin:0 0 20px}
+.gm-leadership-portrait{width:126px;height:126px;border-radius:50%;padding:4px;background:linear-gradient(135deg,#fff0b1,#b58338 42%,#ffe2a0 74%,#84602f);box-shadow:0 0 0 8px #d6ad6421,0 12px 35px #0009;display:grid;place-items:center}
+.gm-leadership-portrait img,.gm-leadership-initials{width:100%;height:100%;max-width:118px;max-height:118px;aspect-ratio:1;border-radius:50%;border:3px solid #241117;object-fit:cover;object-position:center 28%;background:#28151d}
+.gm-leadership-initials{display:grid;place-items:center;color:#f0cf8a;font-size:36px;font-weight:900}
+.gm-leadership-portrait [hidden]{display:none!important}
+.gm-leadership-award{margin:-13px 0 13px;border:1px solid #f5d491;background:linear-gradient(135deg,#f8e0a1,#b67d35);color:#261508;box-shadow:0 3px 14px #0008;border-radius:20px;font-size:11px;font-weight:900;letter-spacing:.1em;padding:6px 14px}
+#gmLeadershipName{font-size:clamp(22px,5.6vw,32px);font-weight:850;line-height:1.15;margin:0 0 9px;color:#fff;overflow-wrap:anywhere;max-width:100%}
+#gmLeadershipTitle{font-size:clamp(23px,5.7vw,32px);line-height:1.14;font-weight:900;margin:0 0 13px;color:#f5d794;letter-spacing:-.045em}
+.gm-leadership-message{font-size:14px;line-height:1.65;color:#e4d6d5;max-width:380px;margin:0 0 20px}
+.gm-leadership-divider{width:72px;height:1px;background:linear-gradient(90deg,transparent,#cba05e,transparent);margin:0 0 15px}
+.gm-leadership-signature{font-size:10px;letter-spacing:.19em;font-weight:800;color:#cdb18a;margin:0 0 20px;text-transform:uppercase}
+#gmLeadershipDone{width:100%;max-width:330px;border:1px solid #f1d08d;border-radius:12px;padding:13px 20px;background:linear-gradient(135deg,#f1d9a0,#c29751);color:#23150e;font-size:13px;font-weight:900;cursor:pointer;box-shadow:0 7px 20px #0005}
+#gmLeadershipDone:focus-visible,#gmLeadershipCelebration .gm-leadership-close:focus-visible{outline:2px solid white;outline-offset:3px}
+.gm-leadership-confetti{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+.gm-leadership-confetti span{position:absolute;top:-18px;left:var(--x);width:6px;height:12px;border-radius:1px;background:var(--color);opacity:0;animation:gmLeadershipFall 2.2s var(--delay) ease-out both}
+@keyframes gmLeadershipIn{from{opacity:0;transform:translateY(12px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes gmLeadershipFall{0%{opacity:0;transform:translateY(-10px) rotate(0)}15%{opacity:.75}100%{opacity:0;transform:translateY(480px) rotate(230deg)}}
+@media(max-width:480px){.gm-leadership-inner{padding:29px 17px 22px}.gm-leadership-eyebrow{font-size:9px;margin-bottom:17px}.gm-leadership-portrait{width:106px;height:106px}.gm-leadership-portrait img,.gm-leadership-initials{max-width:98px;max-height:98px}.gm-leadership-message{font-size:13px}}
+@media(prefers-reduced-motion:reduce){#gmLeadershipCelebration[open],.gm-leadership-confetti span{animation:none!important}}
+</style><style>body:not([data-role="manager"]) .gm-leader-admin{display:none!important}.gm-leader-tools{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin-bottom:16px;padding:15px;border-color:#a67d4c66}.gm-leader-tools[hidden]{display:none!important}.gm-leader-tools label{flex:1 1 220px;display:grid;gap:7px;color:#e4ca9c;font-weight:700}.gm-leader-tools select{width:100%;min-width:0}.gm-leader-remove{color:#f7a7ae!important;border-color:#ae536366!important;background:#39171e!important;font-size:11px;white-space:nowrap}.gm-leader-card-action{margin:12px auto 0}</style>
 </head>
 <body>
 <div id="gmSplash" aria-hidden="true">
@@ -1091,11 +1119,13 @@ body[data-role="viewer"] #leaders{display:none!important}
       <div class="month-picker-shell">
         <select id="leadersMonthFilter" class="control month-select" aria-label="Selecionar mês do ranking de líderes"></select>
       </div>
+      <button class="btn primary gm-leader-admin" id="addLeaderBtn" type="button">+ Novo líder</button>
       <button class="btn primary manager-only" id="downloadLeadersRanking" type="button">Baixar ranking de líderes</button>
     </div>
   </div>
 
-  <section class="card section" id="weeklyOps">
+  <div id="leaderManagerPanel" class="card gm-leader-admin gm-leader-tools" hidden><label for="leaderCandidateSelect">Selecione um consultor ativo<select class="control" id="leaderCandidateSelect"></select></label><button class="btn primary" id="confirmAddLeaderBtn" type="button">Promover a líder</button><button class="btn" id="cancelAddLeaderBtn" type="button">Cancelar</button></div>
+<section class="card section" id="weeklyOps">
 <h3>Acompanhamento semanal</h3>
 <div class="ops-fields"><label>Semana de <input type="date" id="opsWeek" required></label><label>Equipe <select id="opsTeam"></select></label></div>
 <p id="opsStatus" role="status"></p>
@@ -1131,7 +1161,7 @@ body[data-role="viewer"] #leaders{display:none!important}
       </div>
       <div class="table-wrap">
         <table class="leaders-table">
-          <thead><tr><th>#</th><th>Líder</th><th>Próprio</th><th>Equipe</th><th>Estrutura</th><th>Lar</th><th>Motors</th><th>Serviços</th><th>Cotas</th><th>Consultores</th></tr></thead>
+          <thead><tr><th>#</th><th>Líder</th><th>Próprio</th><th>Equipe</th><th>Estrutura</th><th>Lar</th><th>Motors</th><th>Serviços</th><th>Cotas</th><th>Consultores</th><th class="gm-leader-admin">Ações</th></tr></thead>
           <tbody id="leadersRankingBody"></tbody>
         </table>
       </div>
@@ -1845,7 +1875,25 @@ body[data-role="viewer"] #leaders{display:none!important}
 
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <link rel="stylesheet" href="/weekly-ops.css?v=1"><script src="/weekly-ops.js?v=1"></script>
-<script src="/dashboard-core-20261111.js?v=sales-ops-20261126"></script>
+<dialog id="gmLeadershipCelebration" aria-labelledby="gmLeadershipTitle" aria-describedby="gmLeadershipMessage">
+  <div class="gm-leadership-inner">
+    <div class="gm-leadership-confetti" id="gmLeadershipConfetti" aria-hidden="true"></div>
+    <button type="button" class="gm-leadership-close" id="gmLeadershipClose" aria-label="Fechar celebração">×</button>
+    <p class="gm-leadership-eyebrow">🏆 &nbsp; Conquista desbloqueada</p>
+    <div class="gm-leadership-portrait">
+      <div class="gm-leadership-initials" id="gmLeadershipInitials" aria-hidden="true"></div>
+      <img id="gmLeadershipPhoto" alt="" hidden>
+    </div>
+    <div class="gm-leadership-award">NOVA LIDERANÇA</div>
+    <p id="gmLeadershipName"></p>
+    <h2 id="gmLeadershipTitle">Você alcançou a liderança!</h2>
+    <p class="gm-leadership-message" id="gmLeadershipMessage">Uma conquista que marca o início de um novo capítulo. Agora é hora de inspirar pessoas, desenvolver talentos e construir grandes resultados.</p>
+    <div class="gm-leadership-divider"></div>
+    <p class="gm-leadership-signature">Gestão Menezes</p>
+    <button type="button" id="gmLeadershipDone" autofocus>Celebrar essa conquista</button>
+  </div>
+</dialog>
+<script src="/dashboard-core-20261111.js?v=lideranca-conquista-20261218-v1"></script>
 
 <!-- deployment-refresh: leaders-photos-direct-v1 -->
 <script>

@@ -532,6 +532,25 @@ async function routeState(req,env) {
     if(!(await writeDoc(env,'state',{state},null))) return json(409,{error:'Base já inicializada'});
     return json(200,{revision:1,state,ok:true});
   }
+  if(body?.action==='setLeadership') {
+    if(!doc) return json(409,{error:'Base não inicializada'});
+    if(body.revision!==doc.revision) return json(409,{error:'A base mudou. Atualize a página antes de alterar a liderança.'});
+    if(typeof body.consultantId!=='string'||typeof body.promote!=='boolean') return json(400,{error:'Operação de liderança inválida'});
+    const state=structuredClone(doc.state);
+    const people=state.consultants||[];
+    const manager=people.find(c=>c.role==='gestor')||people.find(c=>c.id==='mateus');
+    const person=people.find(c=>c.id===body.consultantId);
+    if(!manager||!person||person.id===manager.id||person.role==='gestor'||person.inactiveFrom) return json(400,{error:'Selecione um consultor ativo'});
+    const already=person.role==='trainee'&&person.leaderId===manager.id;
+    if(already===body.promote)return json(200,{ok:true,changed:false,revision:doc.revision,state:doc.state});
+    const affected=body.promote?[]:people.filter(c=>c.leaderId===person.id);
+    person.role=body.promote?'trainee':'consultor';
+    person.leaderId=body.promote?manager.id:null;
+    affected.forEach(c=>{c.leaderId=null});
+    const next=withAudit(state,doc.state,user,body.promote?'LIDERANCA_ADICIONADA':'LIDERANCA_RETIRADA',{consultantId:person.id,linked:affected.length});
+    if(!(await writeDoc(env,'state',{state:next},doc.revision)))return json(409,{error:'A base mudou. Atualize a página antes de tentar novamente.'});
+    return json(200,{ok:true,changed:true,revision:doc.revision+1,state:next});
+  }
   if(body?.action==='replace') {
     if(!doc) return json(409,{error:'Inicialize a base antes de editar'});
     if(body.revision!==doc.revision) return json(409,{error:'A base foi atualizada por outra pessoa. Atualize a página antes de editar.'});
