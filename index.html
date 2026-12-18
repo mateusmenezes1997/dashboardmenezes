@@ -2367,6 +2367,35 @@ h2{font-size:34px!important;line-height:.96}
 }
 </style>
 
+
+<style id="gm-leadership-celebration-style">
+#gmLeadershipCelebration{box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(510px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 32px);padding:0;overflow:auto;border:1px solid #aa793a;border-radius:26px;color:#fff;background:radial-gradient(ellipse at 50% 0%,#65313a 0%,#291119 38%,#100c10 77%);box-shadow:0 24px 100px #000c,0 0 70px #c98c392b;font-family:inherit;isolation:isolate}
+#gmLeadershipCelebration:not([open]){display:none}
+#gmLeadershipCelebration::backdrop{background:rgba(7,4,8,.79);backdrop-filter:blur(9px)}
+#gmLeadershipCelebration[open]{animation:gmLeadershipIn .45s cubic-bezier(.15,.8,.2,1) both}
+.gm-leadership-inner{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;padding:35px 26px 29px;text-align:center}
+.gm-leadership-inner>*:not(.gm-leadership-confetti){position:relative;z-index:1}
+#gmLeadershipCelebration .gm-leadership-close{position:absolute;top:13px;right:14px;z-index:3;width:38px;height:38px;border:1px solid #d6b77d66;background:#1c1018aa;border-radius:50%;color:#f5dfb2;font-size:25px;line-height:1;cursor:pointer}
+.gm-leadership-eyebrow{color:#f4d898;font-size:11px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;margin:0 0 20px}
+.gm-leadership-portrait{width:126px;height:126px;border-radius:50%;padding:4px;background:linear-gradient(135deg,#fff0b1,#b58338 42%,#ffe2a0 74%,#84602f);box-shadow:0 0 0 8px #d6ad6421,0 12px 35px #0009;display:grid;place-items:center}
+.gm-leadership-portrait img,.gm-leadership-initials{width:100%;height:100%;max-width:118px;max-height:118px;aspect-ratio:1;border-radius:50%;border:3px solid #241117;object-fit:cover;object-position:center 28%;background:#28151d}
+.gm-leadership-initials{display:grid;place-items:center;color:#f0cf8a;font-size:36px;font-weight:900}
+.gm-leadership-portrait [hidden]{display:none!important}
+.gm-leadership-award{margin:-13px 0 13px;border:1px solid #f5d491;background:linear-gradient(135deg,#f8e0a1,#b67d35);color:#261508;box-shadow:0 3px 14px #0008;border-radius:20px;font-size:11px;font-weight:900;letter-spacing:.1em;padding:6px 14px}
+#gmLeadershipName{font-size:clamp(22px,5.6vw,32px);font-weight:850;line-height:1.15;margin:0 0 9px;color:#fff;overflow-wrap:anywhere;max-width:100%}
+#gmLeadershipTitle{font-size:clamp(23px,5.7vw,32px);line-height:1.14;font-weight:900;margin:0 0 13px;color:#f5d794;letter-spacing:-.045em}
+.gm-leadership-message{font-size:14px;line-height:1.65;color:#e4d6d5;max-width:380px;margin:0 0 20px}
+.gm-leadership-divider{width:72px;height:1px;background:linear-gradient(90deg,transparent,#cba05e,transparent);margin:0 0 15px}
+.gm-leadership-signature{font-size:10px;letter-spacing:.19em;font-weight:800;color:#cdb18a;margin:0 0 20px;text-transform:uppercase}
+#gmLeadershipDone{width:100%;max-width:330px;border:1px solid #f1d08d;border-radius:12px;padding:13px 20px;background:linear-gradient(135deg,#f1d9a0,#c29751);color:#23150e;font-size:13px;font-weight:900;cursor:pointer;box-shadow:0 7px 20px #0005}
+#gmLeadershipDone:focus-visible,#gmLeadershipCelebration .gm-leadership-close:focus-visible{outline:2px solid white;outline-offset:3px}
+.gm-leadership-confetti{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+.gm-leadership-confetti span{position:absolute;top:-18px;left:var(--x);width:6px;height:12px;border-radius:1px;background:var(--color);opacity:0;animation:gmLeadershipFall 2.2s var(--delay) ease-out both}
+@keyframes gmLeadershipIn{from{opacity:0;transform:translateY(12px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes gmLeadershipFall{0%{opacity:0;transform:translateY(-10px) rotate(0)}15%{opacity:.75}100%{opacity:0;transform:translateY(480px) rotate(230deg)}}
+@media(max-width:480px){.gm-leadership-inner{padding:29px 17px 22px}.gm-leadership-eyebrow{font-size:9px;margin-bottom:17px}.gm-leadership-portrait{width:106px;height:106px}.gm-leadership-portrait img,.gm-leadership-initials{max-width:98px;max-height:98px}.gm-leadership-message{font-size:13px}}
+@media(prefers-reduced-motion:reduce){#gmLeadershipCelebration[open],.gm-leadership-confetti span{animation:none!important}}
+</style>
 </head>
 <body>
 <div id="gmSplash" aria-hidden="true">
@@ -3086,6 +3115,26 @@ h2{font-size:34px!important;line-height:.96}
 </section>
 </main>
 </div>
+
+
+<dialog id="gmLeadershipCelebration" aria-labelledby="gmLeadershipTitle" aria-describedby="gmLeadershipMessage">
+  <div class="gm-leadership-inner">
+    <div class="gm-leadership-confetti" id="gmLeadershipConfetti" aria-hidden="true"></div>
+    <button type="button" class="gm-leadership-close" id="gmLeadershipClose" aria-label="Fechar celebração">×</button>
+    <p class="gm-leadership-eyebrow">🏆 &nbsp; Conquista desbloqueada</p>
+    <div class="gm-leadership-portrait">
+      <div class="gm-leadership-initials" id="gmLeadershipInitials" aria-hidden="true"></div>
+      <img id="gmLeadershipPhoto" alt="" hidden>
+    </div>
+    <div class="gm-leadership-award">NOVA LIDERANÇA</div>
+    <p id="gmLeadershipName"></p>
+    <h2 id="gmLeadershipTitle">Você alcançou a liderança!</h2>
+    <p class="gm-leadership-message" id="gmLeadershipMessage">Uma conquista que marca o início de um novo capítulo. Agora é hora de inspirar pessoas, desenvolver talentos e construir grandes resultados.</p>
+    <div class="gm-leadership-divider"></div>
+    <p class="gm-leadership-signature">Gestão Menezes</p>
+    <button type="button" id="gmLeadershipDone" autofocus>Celebrar essa conquista</button>
+  </div>
+</dialog>
 
 <div id="editSalesModal" class="edit-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="editSalesTitle">
   <div class="edit-modal">
@@ -3860,6 +3909,50 @@ function closeLeaderManager(){
   if(panel)panel.style.display='none';
 }
 
+
+function showLeadershipCelebration(person){
+  const dialog=document.getElementById('gmLeadershipCelebration');
+  if(!dialog||dialog.open)return;
+  const photo=document.getElementById('gmLeadershipPhoto');
+  const letters=document.getElementById('gmLeadershipInitials');
+  document.getElementById('gmLeadershipName').textContent='Parabéns, '+String(person.name||'')+'!';
+  letters.textContent=initials(person.name||'');
+  letters.hidden=false;
+  photo.hidden=true;
+  photo.removeAttribute('src');
+  photo.onload=()=>{photo.hidden=false;letters.hidden=true};
+  photo.onerror=()=>{photo.hidden=true;letters.hidden=false};
+  if(person.photo)photo.src=person.photo;
+  const confetti=document.getElementById('gmLeadershipConfetti');
+  confetti.replaceChildren();
+  const colors=['#f4d897','#ba853f','#dca7a7','#fff2d2'];
+  for(let i=0;i<24;i++){
+    const piece=document.createElement('span');
+    piece.style.setProperty('--x',((i*37+11)%100)+'%');
+    piece.style.setProperty('--delay',((i%8)*.10)+'s');
+    piece.style.setProperty('--color',colors[i%colors.length]);
+    confetti.appendChild(piece);
+  }
+  dialog.showModal();
+}
+function closeLeadershipCelebration(){
+  const dialog=document.getElementById('gmLeadershipCelebration');
+  if(dialog?.open)dialog.close();
+}
+document.getElementById('gmLeadershipClose').addEventListener('click',closeLeadershipCelebration);
+document.getElementById('gmLeadershipDone').addEventListener('click',closeLeadershipCelebration);
+document.getElementById('gmLeadershipCelebration').addEventListener('click',e=>{
+  if(e.target===e.currentTarget){
+    const b=e.currentTarget.getBoundingClientRect();
+    if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)closeLeadershipCelebration();
+  }
+});
+document.getElementById('gmLeadershipCelebration').addEventListener('close',()=>{
+  document.getElementById('gmLeadershipConfetti').replaceChildren();
+  const button=document.getElementById('addLeaderBtn');
+  if(button&&isManager())button.focus({preventScroll:true});
+});
+
 function addSelectedLeader(){
   if(!requireManager())return;
   const id=document.getElementById('leaderCandidateSelect')?.value;
@@ -3872,6 +3965,7 @@ function addSelectedLeader(){
   try{save()}catch(error){person.role=previousRole;person.leaderId=previousLeaderId;alert('Não foi possível salvar a liderança. Verifique o armazenamento do navegador.');return}
   closeLeaderManager();
   render();
+  showLeadershipCelebration(person);
 }
 
 function removeLeader(id){
