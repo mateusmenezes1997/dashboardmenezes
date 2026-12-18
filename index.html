@@ -5287,12 +5287,12 @@ document.getElementById('rankingShareClose').onclick=()=>document.getElementById
    const nav=document.querySelector('.sidebar nav, .sidebar .nav, .sidebar');
    if(!nav||document.querySelector('.gm-live-nav'))return;
    const b=document.createElement('button'); b.type='button'; b.className='gm-live-nav'; b.innerHTML='<span class="nav-icon" aria-hidden="true">◫</span> Performance ao Vivo'; b.onclick=openLive;
-   const settings=[...nav.querySelectorAll('button')].find(x=>x.dataset&&x.dataset.view==='settings'); settings?nav.insertBefore(b,settings):nav.appendChild(b);
+   const settings=[...nav.querySelectorAll('button')].find(x=>x.dataset&&x.dataset.view==='settings'); settings&&settings.parentElement?settings.parentElement.insertBefore(b,settings):nav.appendChild(b);
  }
  document.getElementById('gmNotifyBtn')?.addEventListener('click',()=>{render();document.getElementById('gmNotifyPanel')?.classList.toggle('open')});
  document.getElementById('gmLiveClose')?.addEventListener('click',closeLive);
  document.getElementById('gmLiveFullscreen')?.addEventListener('click',()=>{const el=document.getElementById('gmLivePerformance'); if(!document.fullscreenElement)el.requestFullscreen?.(); else document.exitFullscreen?.()});
- document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLive()});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.getElementById('gmLivePerformance')?.classList.contains('open')&&!document.getElementById('gmLeadershipCelebration')?.open)closeLive()});
  addNav(); render(); setInterval(()=>{if(document.getElementById('gmLivePerformance')?.classList.contains('open'))render()},5000);
 })();
 </script>

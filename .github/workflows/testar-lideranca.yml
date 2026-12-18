@@ -1,0 +1,80 @@
+name: Teste de regressão - Liderança
+on:
+  push:
+    branches: [main]
+    paths: ['index.html', '.github/workflows/testar-lideranca.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lideranca:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright
+      - run: npx playwright install --with-deps chromium
+      - name: Teste desktop e mobile com dados fictícios
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/gm-test-server.log 2>&1 &
+          node <<'JS'
+          const { chromium } = require('playwright');
+          const assert = require('node:assert/strict');
+          (async()=>{
+            const browser=await chromium.launch({headless:true});
+            for(const viewport of [{width:1280,height:800},{width:375,height:667}]){
+              const page=await browser.newPage({viewport,serviceWorkers:'block'});
+              const errors=[];page.on('pageerror',e=>errors.push(e.message));
+              await page.addInitScript(()=>{
+                const key='gestao_menezes_v21_editar_vendas';
+                if(!localStorage.getItem(key)){
+                  const consultants=[{id:'mateus',name:'Gestor de Teste',role:'gestor',leaderId:null},
+                    {id:'qa_old',name:'Líder de Teste',role:'trainee',leaderId:'mateus'},
+                    {id:'qa_new',name:'Consultora de Teste',role:'consultor',leaderId:'qa_old',photo:'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'},
+                    {id:'qa_other',name:'Consultor Sem Foto',role:'consultor',leaderId:'qa_new'}].map(c=>({target:5000000,opening:0,...c}));
+                  localStorage.setItem(key,JSON.stringify({_dashboardVersion:28,_publishedTeamPhotos20261101:true,settings:{teamTarget:15000000,defaultTarget:5000000},consultants,sales:[{id:'qa_sale',consultantId:'qa_new',date:new Date().toISOString().slice(0,10),amount:100000,unitAmount:100000,qty:1,product:'lar'}]}));
+                }
+                sessionStorage.setItem('gestao_menezes_role','manager');
+              });
+              await page.goto('http://127.0.0.1:8765/',{waitUntil:'load'});
+              await page.locator('#addLeaderBtn').click();
+              await page.locator('#leaderCandidateSelect').selectOption('qa_new');
+              await page.locator('#confirmAddLeaderBtn').click();
+              const dialog=page.locator('#gmLeadershipCelebration');
+              await dialog.waitFor({state:'visible'});
+              assert.match(await page.locator('#gmLeadershipName').innerText(),/Consultora de Teste/);
+              assert.match(await page.locator('#gmLeadershipTitle').innerText(),/Você alcançou a liderança/);
+              await page.locator('#gmLeadershipPhoto').waitFor({state:'visible'});
+              assert.equal(await page.locator('#gmLeadershipConfetti span').count(),24);
+              assert.equal(await page.locator('#leaderCountBadge').textContent(),'2 líderes');
+              const bounds=await dialog.boundingBox();
+              assert.ok(bounds.x>=-1&&bounds.y>=-1&&bounds.x+bounds.width<=viewport.width+1&&bounds.y+bounds.height<=viewport.height+1);
+              await page.locator('#gmLeadershipDone').click();await dialog.waitFor({state:'hidden'});
+              assert.equal(await page.evaluate(()=>document.body.style.overflow),'');
+              await page.reload({waitUntil:'load'});await page.locator('#addLeaderBtn').waitFor({state:'visible'});
+              assert.equal(await dialog.isVisible(),false);
+              assert.equal(await page.locator('#leaderCountBadge').textContent(),'2 líderes');
+              const before=await page.evaluate(()=>JSON.parse(localStorage.getItem('gestao_menezes_v21_editar_vendas')).sales);
+              assert.equal(before.length,1);assert.equal(before[0].amount,100000);
+              let card=page.locator('#leadershipGrid .leader-card').filter({hasText:'Consultora de Teste'});
+              page.once('dialog',d=>d.accept());
+              await card.getByRole('button',{name:'Retirar liderança'}).click();
+              assert.equal(await page.locator('#leaderCountBadge').textContent(),'1 líder');
+              const after=await page.evaluate(()=>JSON.parse(localStorage.getItem('gestao_menezes_v21_editar_vendas')));
+              assert.equal(after.consultants.find(x=>x.id==='qa_new').role,'consultor');
+              assert.equal(after.consultants.find(x=>x.id==='qa_other').leaderId,null);
+              assert.deepEqual(after.sales,before);
+              await page.locator('#addLeaderBtn').click();await page.locator('#leaderCandidateSelect').selectOption('qa_other');await page.locator('#confirmAddLeaderBtn').click();
+              await dialog.waitFor({state:'visible'});assert.equal(await page.locator('#gmLeadershipInitials').isVisible(),true);
+              await page.locator('#gmLeadershipClose').click();await dialog.waitFor({state:'hidden'});
+              await page.locator('#addLeaderBtn').click();await page.locator('#leaderCandidateSelect').selectOption('qa_new');await page.locator('#confirmAddLeaderBtn').click();
+              await dialog.waitFor({state:'visible'});await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+              assert.deepEqual(errors,[]);console.log('PASS',viewport.width,'promoção, foto/fallback, contagem, fechamento, persistência, retirada e vendas preservadas; sem erros JS');
+              await page.close();
+            }
+            await browser.close();
+          })().catch(e=>{console.error(e);process.exit(1)});
+          JS
