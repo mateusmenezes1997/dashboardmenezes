@@ -2488,8 +2488,8 @@ h2{font-size:34px!important;line-height:.96}
     <button type="button" class="btn manager-only" id="addLeaderBtn" style="min-width:150px">+ Novo líder</button>
   </div>
   <div id="leaderManagerPanel" class="card manager-only" style="display:none;margin:-2px 0 14px;padding:14px 16px;border:1px solid rgba(213,171,103,.28);background:linear-gradient(180deg,#151b22,#10151b)">
-    <div style="display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:end">
-      <div>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:end">
+      <div style="flex:1 1 220px;min-width:0">
         <label for="leaderCandidateSelect" style="display:block;color:#a4adba;font-size:10px;font-weight:900;margin-bottom:7px;letter-spacing:.05em">SELECIONE O CONSULTOR</label>
         <select id="leaderCandidateSelect" style="width:100%;height:44px;border:1px solid #2a3440;border-radius:12px;background:#10161d;color:#fff;padding:0 12px"></select>
       </div>
@@ -3841,6 +3841,8 @@ function updateLeaderManagerOptions(){
   const candidates=(state.consultants||[])
     .filter(c=>c.id!=='mateus' && c.role!=='gestor' && !leaders.has(c.id))
     .sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'pt-BR'));
+  const confirmButton=document.getElementById('confirmAddLeaderBtn');
+  if(confirmButton)confirmButton.disabled=!candidates.length;
   select.innerHTML=candidates.length
     ? candidates.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')
     : '<option value="">Nenhum consultor disponível</option>';
@@ -3863,10 +3865,11 @@ function addSelectedLeader(){
   const id=document.getElementById('leaderCandidateSelect')?.value;
   if(!id){alert('Selecione um consultor para transformar em líder.');return}
   const person=(state.consultants||[]).find(c=>c.id===id);
-  if(!person)return;
+  if(!person || person.id==='mateus' || person.role==='gestor' || getLeaderIds().includes(person.id))return;
+  const previousRole=person.role, previousLeaderId=person.leaderId;
   person.role='trainee';
   person.leaderId='mateus';
-  save();
+  try{save()}catch(error){person.role=previousRole;person.leaderId=previousLeaderId;alert('Não foi possível salvar a liderança. Verifique o armazenamento do navegador.');return}
   closeLeaderManager();
   render();
 }
@@ -3874,16 +3877,17 @@ function addSelectedLeader(){
 function removeLeader(id){
   if(!requireManager())return;
   const person=(state.consultants||[]).find(c=>c.id===id);
-  if(!person)return;
-  const team=(state.consultants||[]).filter(c=>String(c.leaderId||'')===String(id));
+  if(!person || !getLeaderIds().includes(person.id))return;
+  const team=(state.consultants||[]).filter(c=>c.id!==id && String(c.leaderId||'')===String(id));
   const suffix=team.length
     ? ` Os ${team.length} consultor${team.length===1?'':'es'} vinculado${team.length===1?'':'s'} ficarão sem líder até você reorganizar.`
     : '';
   if(!confirm(`Retirar ${person.name} da liderança?${suffix}`))return;
+  const previousRole=person.role, previousLeaderId=person.leaderId, previousTeam=team.map(c=>[c,c.leaderId]);
   person.role='consultor';
   person.leaderId=null;
   team.forEach(c=>{c.leaderId=null});
-  save();
+  try{save()}catch(error){person.role=previousRole;person.leaderId=previousLeaderId;previousTeam.forEach(([c,leaderId])=>{c.leaderId=leaderId});alert('Não foi possível salvar a alteração. Verifique o armazenamento do navegador.');return}
   render();
 }
 
@@ -4310,7 +4314,7 @@ function renderTeam(){
  }
  if(teamPill)teamPill.style.display='';
 
- const teamLeaderIds=['asafe','rodrigo','gabrielle'];
+ const teamLeaderIds=getLeaderIds();
  const leaderTeamSummary=document.getElementById('leaderTeamSummary');
  const isTeamLeader=teamLeaderIds.includes(c.id);
  if(leaderTeamSummary){
@@ -5158,7 +5162,8 @@ document.getElementById('rankingShareClose').onclick=()=>document.getElementById
    const people=(state&&state.consultants||[]).map(c=>({...c,total:consultantTotal(c)})).filter(c=>c.total>0).sort((a,b)=>b.total-a.total);
    const target=5000000;
    const total=people.reduce((a,c)=>a+c.total,0);
-   const leaders=(state&&state.consultants||[]).filter(c=>c.role==='trainee'||c.role==='gestor').map(l=>{
+   const leaderIds=new Set(getLeaderIds());
+    const leaders=(state&&state.consultants||[]).filter(c=>leaderIds.has(c.id)).map(l=>{
      const own=consultantTotal(l);
      const team=(state.consultants||[]).filter(c=>String(c.leaderId)===String(l.id)).reduce((a,c)=>a+consultantTotal(c),0);
      return {...l,total:own+team,teamCount:(state.consultants||[]).filter(c=>String(c.leaderId)===String(l.id)).length};
