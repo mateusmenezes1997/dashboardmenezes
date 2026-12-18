@@ -900,10 +900,105 @@ async function changeLeadership(id,promote){
 document.getElementById('addLeaderBtn').addEventListener('click',()=>{if(requireManager()){updateLeadershipCandidates();document.getElementById('leaderManagerPanel').hidden=false}});
 document.getElementById('cancelAddLeaderBtn').addEventListener('click',()=>{document.getElementById('leaderManagerPanel').hidden=true});
 document.getElementById('confirmAddLeaderBtn').addEventListener('click',()=>changeLeadership(document.getElementById('leaderCandidateSelect').value,true));
-document.getElementById('leaders').addEventListener('click',event=>{const button=event.target.closest('[data-gm-remove-leader]');if(button)changeLeadership(button.dataset.gmRemoveLeader,false)});
+document.getElementById('leaders').addEventListener('click',event=>{
+ const download=event.target.closest('[data-gm-download-leader]');
+ if(download){downloadLeadershipCard(state.consultants.find(c=>c.id===download.dataset.gmDownloadLeader),download);return}
+ const button=event.target.closest('[data-gm-remove-leader]');if(button)changeLeadership(button.dataset.gmRemoveLeader,false)
+});
+
+let gmLeadershipCardPerson=null;
+function loadLeadershipCardPhoto(src){
+ return new Promise(resolve=>{
+  if(!src){resolve(null);return}
+  const image=new Image();let done=false;
+  const finish=value=>{if(done)return;done=true;clearTimeout(timer);resolve(value)};
+  const timer=setTimeout(()=>finish(null),4500);
+  image.onload=()=>finish(image.naturalWidth&&image.naturalHeight?image:null);
+  image.onerror=()=>finish(null);
+  if(/^https?:/i.test(src))image.crossOrigin='anonymous';
+  image.src=src;
+ });
+}
+function drawLeadershipCard(person,photo){
+ const canvas=document.createElement('canvas');
+ canvas.width=1080;canvas.height=1350;
+ const ctx=canvas.getContext('2d');
+ if(!ctx)throw new Error('Seu navegador não conseguiu gerar a imagem.');
+ const w=canvas.width,h=canvas.height;
+ const bg=ctx.createLinearGradient(0,0,w,h);
+ bg.addColorStop(0,'#351722');bg.addColorStop(.48,'#170c13');bg.addColorStop(1,'#080709');
+ ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
+ const glow=ctx.createRadialGradient(w/2,235,22,w/2,235,660);
+ glow.addColorStop(0,'rgba(146,65,75,.5)');glow.addColorStop(.5,'rgba(99,38,49,.19)');glow.addColorStop(1,'rgba(0,0,0,0)');
+ ctx.fillStyle=glow;ctx.fillRect(0,0,w,h);
+ const gold=ctx.createLinearGradient(70,50,1010,1250);
+ gold.addColorStop(0,'#fce5aa');gold.addColorStop(.36,'#90612e');gold.addColorStop(.66,'#f4d79b');gold.addColorStop(1,'#af7b40');
+ ctx.strokeStyle=gold;ctx.lineWidth=3;ctx.strokeRect(34,34,w-68,h-68);
+ ctx.strokeStyle='rgba(217,176,104,.30)';ctx.lineWidth=1;ctx.strokeRect(48,48,w-96,h-96);
+ // Confetes somente nas laterais para não interferir com a leitura.
+ for(let i=0;i<56;i++){
+   const side=i%2===0;
+   const x=side?76+(i*37)%190: w-76-(i*37)%190;
+   const y=100+(i*83)%1070;
+   ctx.save();ctx.translate(x,y);ctx.rotate((i*41%180)*Math.PI/180);ctx.globalAlpha=.18+(i%4)*.12;ctx.fillStyle=['#e4bb72','#a9753e','#fbe2aa','#bd747b'][i%4];ctx.fillRect(-2,-6,4,13);ctx.restore();
+ }
+ const center=w/2;
+ const line=(label,y,size,color,weight=700)=>{
+   ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=color;
+   ctx.font=weight+' '+size+'px sans-serif';ctx.fillText(label,center,y);
+ };
+ const rule=(y,width)=>{ctx.strokeStyle=gold;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(center-width/2,y);ctx.lineTo(center+width/2,y);ctx.stroke()};
+ line('GESTÃO MENEZES',112,26,'#e4c98c',800);
+ rule(154,186);
+ line('CONQUISTA DESBLOQUEADA',205,28,'#f0d89f',800);
+ const cx=center,cy=435,radius=178;
+ ctx.save();ctx.shadowColor='rgba(223,177,95,.40)';ctx.shadowBlur=33;ctx.fillStyle=gold;ctx.beginPath();ctx.arc(cx,cy,radius+12,0,Math.PI*2);ctx.fill();ctx.restore();
+ ctx.fillStyle='#23151c';ctx.beginPath();ctx.arc(cx,cy,radius+2,0,Math.PI*2);ctx.fill();
+ ctx.save();ctx.beginPath();ctx.arc(cx,cy,radius-5,0,Math.PI*2);ctx.clip();
+ if(photo){const s=Math.min(photo.naturalWidth||photo.width,photo.naturalHeight||photo.height);const sx=((photo.naturalWidth||photo.width)-s)/2;const sy=((photo.naturalHeight||photo.height)-s)*.25;ctx.drawImage(photo,sx,sy,s,s,cx-radius+5,cy-radius+5,(radius-5)*2,(radius-5)*2)}
+ else{ctx.fillStyle='#38222b';ctx.fillRect(cx-radius,cy-radius,radius*2,radius*2);line(initials(person.name||''),cy,106,'#f7d89a',800)}
+ ctx.restore();
+ ctx.fillStyle=gold;ctx.beginPath();ctx.roundRect(center-196,610,392,58,29);ctx.fill();
+ line('NOVA LIDERANÇA',640,25,'#26150b',900);
+ line('PARABÉNS,',695,36,'#efca8d',800);
+ const name=String(person.name||'Novo líder').trim()+'!';
+ let nameSize=58,nameLines=[];
+ function wrap(text,maxWidth){const words=text.split(/\s+/),lines=[];let current='';for(const word of words){const next=current?current+' '+word:word;if(current&&ctx.measureText(next).width>maxWidth){lines.push(current);current=word}else current=next}if(current)lines.push(current);return lines}
+ do{ctx.font='800 '+nameSize+'px sans-serif';nameLines=wrap(name,800);if(nameLines.length<=2&&nameLines.every(x=>ctx.measureText(x).width<=800))break;nameSize-=2}while(nameSize>=28);
+ if(nameLines.length>2){nameLines=[name];nameSize=30;ctx.font='800 '+nameSize+'px sans-serif';while(ctx.measureText(name).width>800&&nameSize>10){nameSize--;ctx.font='800 '+nameSize+'px sans-serif'}}
+ nameLines.forEach((x,i)=>line(x,778+(i-(nameLines.length-1)/2)*(nameSize+5),nameSize,'#fff5e9',800));
+ rule(856,620);
+ line('VOCÊ ALCANÇOU',920,52,'#f5d698',900);
+ line('A LIDERANÇA!',988,59,'#f5d698',900);
+ line('Uma conquista que marca o início de um novo capítulo.',1081,29,'#e4d5d6',500);
+ line('Inspire pessoas, desenvolva talentos e construa',1130,27,'#e4d5d6',500);
+ line('grandes resultados.',1171,27,'#e4d5d6',500);
+ rule(1225,124);
+ line('GESTÃO MENEZES',1271,26,'#e7c68d',800);
+ return canvas;
+}
+async function downloadLeadershipCard(person,button){
+ if(!requireManager()||!person||button.disabled)return;
+ const label=button.textContent;button.disabled=true;button.textContent='Gerando card…';
+ try{
+  const photo=await loadLeadershipCardPhoto(person.photo);
+  const png=canvas=>new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('Não foi possível gerar o PNG.')),'image/png'));
+  let blob;
+  try{blob=await png(drawLeadershipCard(person,photo))}catch(error){if(!photo)throw error;blob=await png(drawLeadershipCard(person,null))}
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  const slug=String(person.name||'novo-lider').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,95)||'novo-lider';
+  a.download='conquista-lideranca-'+slug+'.png';a.href=url;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+ }catch(error){alert('Não foi possível baixar o card: '+error.message)}
+ finally{button.disabled=false;button.textContent=label}
+}
+document.getElementById('gmLeadershipDownload').addEventListener('click',event=>downloadLeadershipCard(gmLeadershipCardPerson,event.currentTarget));
+
 function showLeadershipCelebration(person){
   const dialog=document.getElementById('gmLeadershipCelebration');
   if(!dialog||dialog.open)return;
+  gmLeadershipCardPerson={name:person.name,photo:person.photo};
   const photo=document.getElementById('gmLeadershipPhoto');
   const letters=document.getElementById('gmLeadershipInitials');
   document.getElementById('gmLeadershipName').textContent='Parabéns, '+String(person.name||'')+'!';
@@ -1005,13 +1100,13 @@ function renderLeadersManagement(){
         <div><span>Lar</span><b>${money(r.lar)}</b></div>
         <div><span>Motors</span><b>${money(r.motors)}</b></div><div><span>Serviços</span><b>${money(r.services)}</b></div>
       </div>
-      <button type="button" class="btn gm-leader-admin gm-leader-remove gm-leader-card-action" data-gm-remove-leader="${esc(r.leader.id)}">Retirar liderança</button>
+      <div class="gm-leader-card-actions gm-leader-admin"><button type="button" class="btn gm-leader-download" data-gm-download-leader="${esc(r.leader.id)}">↓ Baixar card</button><button type="button" class="btn gm-leader-remove" data-gm-remove-leader="${esc(r.leader.id)}">Retirar liderança</button></div>
     </div>`).join('') || '<div class="empty">Nenhuma liderança vinculada à gestão.</div>';
   document.getElementById('leadersRankingBody').innerHTML=rows.map((r,i)=>`
     <tr>
       <td class="position"><strong>${i+1}º</strong></td>
       <td><div class="person"><div class="avatar" style="overflow:hidden">${r.leader.photo?`<img src="${esc(r.leader.photo)}" alt="Foto de ${esc(r.leader.name)}" style="width:100%;height:100%;object-fit:cover;object-position:center;display:block">`:esc(initials(r.leader.name))}</div><div><div class="name">${esc(r.leader.name)}</div><small style="color:#7f8995">Líder • Gestão Menezes</small></div></div></td>
-      <td>${money(r.own)}</td><td>${money(r.teamTotal)}</td><td>${money(r.structure)}</td><td>${money(r.lar)}</td><td>${money(r.motors)}</td><td>${money(r.services)}</td><td>${r.quotas}</td><td>${r.team.length}</td><td class="gm-leader-admin"><button type="button" class="btn gm-leader-remove" data-gm-remove-leader="${esc(r.leader.id)}">Retirar liderança</button></td>
+      <td>${money(r.own)}</td><td>${money(r.teamTotal)}</td><td>${money(r.structure)}</td><td>${money(r.lar)}</td><td>${money(r.motors)}</td><td>${money(r.services)}</td><td>${r.quotas}</td><td>${r.team.length}</td><td class="gm-leader-admin"><div class="gm-leader-card-actions" style="margin:0"><button type="button" class="btn gm-leader-download" data-gm-download-leader="${esc(r.leader.id)}">↓ Baixar card</button><button type="button" class="btn gm-leader-remove" data-gm-remove-leader="${esc(r.leader.id)}">Retirar liderança</button></div></td>
     </tr>`).join('');
 }
 async function exportLeadersRanking(){

@@ -964,7 +964,11 @@ body[data-role="viewer"] #leaders{display:none!important}
 .gm-leadership-divider{width:72px;height:1px;background:linear-gradient(90deg,transparent,#cba05e,transparent);margin:0 0 15px}
 .gm-leadership-signature{font-size:10px;letter-spacing:.19em;font-weight:800;color:#cdb18a;margin:0 0 20px;text-transform:uppercase}
 #gmLeadershipDone{width:100%;max-width:330px;border:1px solid #f1d08d;border-radius:12px;padding:13px 20px;background:linear-gradient(135deg,#f1d9a0,#c29751);color:#23150e;font-size:13px;font-weight:900;cursor:pointer;box-shadow:0 7px 20px #0005}
-#gmLeadershipDone:focus-visible,#gmLeadershipCelebration .gm-leadership-close:focus-visible{outline:2px solid white;outline-offset:3px}
+#gmLeadershipDownload{width:100%;max-width:330px;border:1px solid #b28a51;border-radius:12px;padding:12px 18px;margin:0 0 10px;background:#321820;color:#f5d794;font-size:13px;font-weight:850;cursor:pointer}
+#gmLeadershipDownload:disabled,.gm-leader-download:disabled{opacity:.55;cursor:wait}
+.gm-leader-download{color:#f4d695!important;border-color:#ad8957!important;background:#24181d!important;font-size:11px;white-space:nowrap}
+.gm-leader-card-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+#gmLeadershipDownload:focus-visible,#gmLeadershipDone:focus-visible,#gmLeadershipCelebration .gm-leadership-close:focus-visible{outline:2px solid white;outline-offset:3px}
 .gm-leadership-confetti{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:0}
 .gm-leadership-confetti span{position:absolute;top:-18px;left:var(--x);width:6px;height:12px;border-radius:1px;background:var(--color);opacity:0;animation:gmLeadershipFall 2.2s var(--delay) ease-out both}
 @keyframes gmLeadershipIn{from{opacity:0;transform:translateY(12px) scale(.96)}to{opacity:1;transform:none}}
@@ -1890,10 +1894,11 @@ body[data-role="viewer"] #leaders{display:none!important}
     <p class="gm-leadership-message" id="gmLeadershipMessage">Uma conquista que marca o início de um novo capítulo. Agora é hora de inspirar pessoas, desenvolver talentos e construir grandes resultados.</p>
     <div class="gm-leadership-divider"></div>
     <p class="gm-leadership-signature">Gestão Menezes</p>
+    <button type="button" id="gmLeadershipDownload">↓ Baixar card do novo líder</button>
     <button type="button" id="gmLeadershipDone" autofocus>Celebrar essa conquista</button>
   </div>
 </dialog>
-<script src="/dashboard-core-20261111.js?v=lideranca-conquista-20261218-v1"></script>
+<script src="/dashboard-core-20261111.js?v=lideranca-card-download-20261218-v2"></script>
 
 <!-- deployment-refresh: leaders-photos-direct-v1 -->
 <script>
