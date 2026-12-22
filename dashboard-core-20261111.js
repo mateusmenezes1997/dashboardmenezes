@@ -1926,7 +1926,17 @@ async function saveSaleEntry(shareRanking=false){
  saveButtons.forEach(btn=>{if(btn)btn.disabled=true;});
  try{
   await saveQueue;
-  const result=await apiJSON('/api/state','POST',{action:'addSale',sale});
+  if(!remoteReady)throw Error('Base desatualizada. Atualize a página.');
+  let result=await apiJSON('/api/state','POST',{action:'addSale',sale});
+  if(result.duplicate){
+   if(!confirm('Já existe uma venda igual nos últimos 90 segundos. É outra venda? Confirme apenas se quiser registrar as duas.')){
+    pendingSaleEntry=null;
+    return;
+   }
+   result=await apiJSON('/api/state','POST',{action:'addSale',sale,confirmDuplicateId:result.existingSaleId});
+  }
+  if(!result.ok||result.duplicate||!result.state?.sales?.some(s=>s.id===sale.id))
+   throw Error('O servidor não confirmou este lançamento.');
   state=result.state;serverRevision=result.revision;
   confirmedSaleId=result.existingSaleId||sale.id;
   cacheStateLocally(state);
@@ -2132,7 +2142,7 @@ document.getElementById('managerLogoutBtn').addEventListener('click',logoutAcces
 function init(){
  const now=new Date(),current=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
  document.getElementById('monthFilter').value=current;
- document.getElementById('saleDate').value=now.toISOString().slice(0,10);
+ document.getElementById('saleDate').value=current+'-'+String(now.getDate()).padStart(2,'0');
 
   // O login é ativado antes de desenhar o painel.
   applyAccessRole('consultor');startAuth();

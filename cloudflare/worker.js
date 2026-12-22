@@ -299,7 +299,28 @@ async function readDoc(env,id) {
   const rows=await env.DB.prepare('SELECT chunk_index, data FROM app_document_chunks WHERE document_key=? ORDER BY chunk_index').bind(key).all();
   const chunks=rows.results||[];
   if(chunks.length!==expected||chunks.some((r,i)=>Number(r.chunk_index)!==i)) throw new HttpError(503,'Backup parcialmente armazenado. Nenhum dado foi alterado.');
-  return {revision:Number(row.revision),...JSON.parse(chunks.map(x=>x.data).join(''))};
+  const doc={revision:Number(row.revision),...JSON.parse(chunks.map(x=>x.data).join(''))};
+  if(id==='state'){
+    if(stored.salesV1){
+      if(!Array.isArray(stored.salesV1.sales)||!Array.isArray(stored.salesV1.auditTrail))
+        throw new HttpError(503,'Não foi possível ler as vendas.');
+      Object.assign(doc.state,stored.salesV1);
+    }
+    // Keep the immutable team/photos snapshot until the next full state edit.
+    doc.chunkRef={__gm_chunks_v1:key,chunkCount:expected};
+  }
+  return doc;
+}
+async function writeSales(env,doc,next){
+  if(doc.chunkRef){
+    const raw=JSON.stringify({...doc.chunkRef,salesV1:{sales:next.sales,auditTrail:next.auditTrail}});
+    if(encoder.encode(raw).byteLength<MAX_BYTES){
+      const result=await env.DB.prepare('UPDATE app_documents SET revision=revision+1,data=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=?')
+        .bind(raw,'state',doc.revision).run();
+      return result.meta?.changes===1;
+    }
+  }
+  return writeDoc(env,'state',{state:next},doc.revision);
 }
 async function writeDoc(env,id,data,prev) {
   const raw=JSON.stringify(data);
@@ -485,7 +506,9 @@ async function routeState(req,env) {
   if(body?.action==='addSale'||body?.action==='deleteSale') {
     if(!['gestor','trainee'].includes(user.role)) return json(403,{error:'Sem permissão para editar vendas'});
     for(let attempt=0;attempt<3;attempt++) {
-      const doc=materialize(await readDoc(env,'state'));
+      const original=await readDoc(env,'state');
+      const doc=materialize(original);
+      if(doc!==original) delete doc.chunkRef;
       if(!doc) return json(409,{error:'O gestor precisa importar a base inicial antes de cadastrar vendas'});
       const state=doc.state;
       if(body.action==='addSale') {
@@ -500,23 +523,23 @@ async function routeState(req,env) {
         }
         if(state.consultants.some(c=>c.id===sale.consultantId&&c.inactiveFrom))
           return json(409,{error:'Consultor inativo. Atualize a equipe antes de lançar a venda.'});
-        const duplicate=(state.sales||[]).find(s=>{
+        const duplicate=(state.sales||[]).slice().reverse().find(s=>{
           const t=Date.parse(s.createdAt||'');
           return Number.isFinite(t)&&Date.now()-t>=0&&Date.now()-t<=90000
             &&s.consultantId===sale.consultantId&&s.product===sale.product&&s.date===sale.date
             &&Math.abs(Number(s.amount)-Number(sale.amount))<.01&&Number(s.qty)===Number(sale.qty)
             &&String(s.note||'').trim()===String(sale.note||'').trim();
         });
-        if(duplicate) return json(200,{state:limited(state,user),revision:doc.revision,ok:true,duplicate:true,existingSaleId:duplicate.id});
+        if(duplicate && body.confirmDuplicateId!==duplicate.id) return json(200,{state:limited(state,user),revision:doc.revision,ok:true,duplicate:true,existingSaleId:duplicate.id});
         const next=withAudit({...state,sales:[...state.sales,{...sale,createdAt:new Date().toISOString()}]},state,user,'VENDA_CRIADA',{consultantId:sale.consultantId,saleId:sale.id,amount:Number(sale.amount)});
-        if(await writeDoc(env,'state',{state:next},doc.revision)) return json(200,{state:limited(next,user),revision:doc.revision+1,ok:true});
+        if(await writeSales(env,doc,next)) return json(200,{state:limited(next,user),revision:doc.revision+1,ok:true});
       } else {
         const id=body.saleId;
         if(typeof id!=='string'||!id||id.length>200) return json(400,{error:'Identificador de venda inválido'});
         const removed=(state.sales||[]).find(s=>s.id===id);
         if(!removed) return json(404,{error:'Venda não encontrada. Atualize a página.'});
         const next=withAudit({...state,sales:state.sales.filter(s=>s.id!==id)},state,user,'VENDA_EXCLUIDA',{consultantId:removed.consultantId,saleId:id,amount:Number(removed.amount)||0});
-        if(await writeDoc(env,'state',{state:next},doc.revision)) return json(200,{state:limited(next,user),revision:doc.revision+1,ok:true});
+        if(await writeSales(env,doc,next)) return json(200,{state:limited(next,user),revision:doc.revision+1,ok:true});
       }
     }
     return json(409,{error:'A base mudou durante a operação. Atualize e confira antes de tentar novamente.'});

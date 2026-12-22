@@ -15,7 +15,7 @@ for (const name of readdirSync(root)) {
 // Não contém senhas, dados de clientes ou estado da aplicação.
 writeFileSync(join(out, 'deploy-version.json'), JSON.stringify({
   product: 'dashboard-menezes',
-  release: 'lideranca-card-download-20261218-v2',
+  release: 'vendas-20261222-v1',
   branch: 'cloudflare-migracao',
   builtAt: new Date().toISOString(),
   commit: process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA || null
